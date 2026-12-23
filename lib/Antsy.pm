@@ -626,7 +626,24 @@ remember the numbers. For example, C<cursor_bar> is C<cursor_shape(6)>.
 
 =head2 Finding useful colors
 
-These ask the terminal for its default text and background colors.
+These ask the terminal for its default text and background colors, and
+help you choose colors that stand out from them:
+
+	print text_contrasting_color, "You can read this", reset_all;
+
+	my @bg = bg_get_color();
+	print text_rgb( readable_color( [ 255, 255, 0 ], \@bg ) ) if @bg;
+
+Antsy asks the terminal for each color the first time it needs it, then
+remembers the answer, even if there was no answer. If the colors might
+have changed, call C<text_get_color> or C<bg_get_color> to ask again.
+
+These know only the terminal's default colors. They don't know about
+other colors that you've printed, such as C<bg_blue>.
+
+The luminance and contrast calculations come from the
+L<Web Content Accessibility Guidelines|https://www.w3.org/TR/WCAG22/>
+(WCAG), which ask for a contrast ratio of at least 4.5 for normal text.
 
 =over 4
 
@@ -639,9 +656,11 @@ the red, green, and blue values, each from 0 to 255:
 
 	my( $r, $g, $b ) = bg_get_color();
 
-They work the same way as C<cursor_get_position>, with the same
+These always ask, and the other functions use the new answer from then
+on. They work the same way as C<cursor_get_position>, with the same
 TIMEOUT and the same need for F</dev/tty> and L<Term::ReadKey>. They
-return the empty list if there's no answer.
+return the empty list if there's no answer; the other functions then
+keep using the last answer, if there was one.
 
 =item * text_color_request
 
@@ -651,6 +670,59 @@ The sequences that ask the terminal for its default text color (OSC 10)
 or background color (OSC 11). The terminal answers on its input, not its
 output. Use these if you read the terminal yourself; otherwise use
 C<text_get_color> and C<bg_get_color>.
+
+=item * text_contrasting_color
+
+Make the text black or white, whichever contrasts more with the
+terminal's default background color. This returns the empty string if
+the terminal doesn't say what that is.
+
+=item * bg_contrasting_color
+
+Make the background black or white, whichever contrasts more with the
+terminal's default text color. This returns the empty string if the
+terminal doesn't say what that is.
+
+=item * text_is_dark
+
+=item * text_is_light
+
+=item * bg_is_dark
+
+=item * is_dark_background
+
+=item * bg_is_light
+
+Return 1 if the terminal's default text or background color is dark (or
+light), and 0 if it isn't. A color is dark if it contrasts more with
+white than with black. C<is_dark_background> is the same as
+C<bg_is_dark>.
+
+If the terminal doesn't say what the color is, these return the empty
+list (undef in scalar context), so the dark and light versions are both
+false.
+
+=item * luminance( R, G, B )
+
+Return the relative luminance of a color, from 0 for black to 1 for
+white. Each argument is a whole number from 0 to 255. Any other value
+carps and returns the empty list.
+
+=item * contrast_ratio( RGB1, RGB2 )
+
+Return the contrast ratio of two colors, from 1 (the same luminance) to
+21 (black and white). Each argument is an array reference of red, green,
+and blue values. The order of the colors doesn't matter. A bad color
+carps and returns the empty list.
+
+=item * readable_color( RGB, BG_RGB )
+
+Return the red, green, and blue values of a color like RGB that has a
+contrast ratio of at least 4.5 with BG_RGB. This makes the color darker
+on a light background or lighter on a dark one, only as much as it needs
+to, and keeps its hue. A color that's already readable comes back
+unchanged. Each argument is an array reference of red, green, and blue
+values. A bad color carps and returns the empty list.
 
 =back
 
@@ -1046,8 +1118,9 @@ BEGIN {
 BEGIN {
 	my @groups = (
 		# EXPORT_TAG  NAMES
-		[ qw( text    text_color_request text_get_color ) ],
-		[ qw( bg      bg_color_request   bg_get_color   ) ],
+		[ qw( text    text_color_request text_get_color text_contrasting_color text_is_dark text_is_light ) ],
+		[ qw( bg      bg_color_request   bg_get_color   bg_contrasting_color   bg_is_dark   bg_is_light is_dark_background ) ],
+		[ qw( color   luminance contrast_ratio readable_color ) ],
 		);
 
 	foreach my $group ( @groups ) {
@@ -1069,9 +1142,22 @@ sub _color_request ( $n ) { OSC() . $n . ';?' . ST() }
 sub text_get_color ( $timeout = 0.5 ) { _get_terminal_color( _osc_text(), $timeout ) }
 sub bg_get_color   ( $timeout = 0.5 ) { _get_terminal_color( _osc_bg(),   $timeout ) }
 
+# The last answer for each OSC number. An empty array means that Antsy
+# asked but the terminal didn't answer.
+my %terminal_color;
+
+# Always ask the terminal. No answer doesn't replace an earlier color.
 sub _get_terminal_color ( $n, $timeout ) {
 	my $reply = _ask_terminal( _color_request( $n ), qr/\e\]$n;.*?(?:\a|\e\\)/s, $timeout );
-	_parse_color_report( $n, $reply );
+	my @rgb   = _parse_color_report( $n, $reply );
+	$terminal_color{$n} = [ @rgb ] if @rgb or not $terminal_color{$n};
+	@rgb;
+	}
+
+# Ask the terminal only if Antsy hasn't asked for this color before.
+sub _terminal_color ( $n ) {
+	_get_terminal_color( $n, 0.5 ) unless $terminal_color{$n};
+	$terminal_color{$n}->@*;
 	}
 
 # Send a query to the terminal and return its reply, which is complete
@@ -1108,6 +1194,151 @@ sub _parse_color_report ( $n, $reply ) {
 	state $hex = qr/((?:[0-9a-f]{2}){1,2})/i;
 	my @components = $reply =~ m{\e\]$n;rgb:$hex/$hex/$hex(?:\a|\e\\)} or return;
 	map { int( 255 * hex( $_ ) / ( 16 ** length( $_ ) - 1 ) + 0.5 ) } @components;
+	}
+
+sub text_contrasting_color () {
+	my @bg = _terminal_color( _osc_bg() ) or return '';
+	text_rgb( _black_or_white( @bg ) );
+	}
+
+sub bg_contrasting_color () {
+	my @text = _terminal_color( _osc_text() ) or return '';
+	bg_rgb( _black_or_white( @text ) );
+	}
+
+sub text_is_dark  () { my @rgb = _terminal_color( _osc_text() ) or return; _is_dark( @rgb ) ? 1 : 0 }
+sub text_is_light () { my @rgb = _terminal_color( _osc_text() ) or return; _is_dark( @rgb ) ? 0 : 1 }
+sub bg_is_dark    () { my @rgb = _terminal_color( _osc_bg()   ) or return; _is_dark( @rgb ) ? 1 : 0 }
+sub bg_is_light   () { my @rgb = _terminal_color( _osc_bg()   ) or return; _is_dark( @rgb ) ? 0 : 1 }
+
+sub is_dark_background () { bg_is_dark() }
+
+# A color is dark if it contrasts more with white than with black.
+sub _is_dark ( @rgb ) {
+	contrast_ratio( \@rgb, [ 255, 255, 255 ] ) > contrast_ratio( \@rgb, [ 0, 0, 0 ] );
+	}
+
+# Whichever contrasts more with the color
+sub _black_or_white ( @rgb ) { _is_dark( @rgb ) ? ( 255, 255, 255 ) : ( 0, 0, 0 ) }
+
+# Carps and returns false unless it gets a reference to three whole
+# numbers from 0 to 255.
+sub _check_rgb ( $rgb ) {
+	my @rgb = ref $rgb eq 'ARRAY' ? @$rgb : $rgb;
+	return 1 if @rgb == 3
+		and 3 == grep { defined $_ and /\A[0-9]+\z/ and $_ <= 255 } @rgb;
+
+	my $values = join ' ', map { $_ // 'undef' } @rgb;
+	carp "Bad color <$values>. Should be three whole numbers from 0 to 255";
+	return 0;
+	}
+
+# The luminance and contrast ratio formulas are from the WCAG.
+sub luminance ( $r, $g, $b ) {
+	return unless _check_rgb( [ $r, $g, $b ] );
+	my( $red, $green, $blue ) = map { _linear( $_ ) } $r, $g, $b;
+	0.2126 * $red + 0.7152 * $green + 0.0722 * $blue;
+	}
+
+sub contrast_ratio ( $rgb1, $rgb2 ) {
+	return unless _check_rgb( $rgb1 ) and _check_rgb( $rgb2 );
+	my( $darker, $lighter ) = sort { $a <=> $b } map { luminance( @$_ ) } $rgb1, $rgb2;
+	( $lighter + 0.05 ) / ( $darker + 0.05 );
+	}
+
+# Search for the lightness closest to the original one that's readable.
+# Either black or white has a ratio of at least 4.58 with any color, so
+# there's always an answer.
+sub readable_color ( $rgb, $bg_rgb ) {
+	return unless _check_rgb( $rgb ) and _check_rgb( $bg_rgb );
+	return @$rgb if contrast_ratio( $rgb, $bg_rgb ) >= 4.5;
+
+	my( $unreadable, $u, $v ) = _rgb_to_oklab( @$rgb );
+	my $readable = _is_dark( @$bg_rgb ) ? 1 : 0;
+	my @readable = _black_or_white( @$bg_rgb );
+
+	foreach ( 1 .. 20 ) {
+		my $lightness = ( $readable + $unreadable ) / 2;
+		my @try = _oklab_to_rgb( $lightness, $u, $v );
+		if( contrast_ratio( \@try, $bg_rgb ) >= 4.5 ) {
+			$readable = $lightness;
+			@readable = @try;
+			}
+		else {
+			$unreadable = $lightness;
+			}
+		}
+
+	@readable;
+	}
+
+# Convert an sRGB component from 0-255 to linear light from 0 to 1, and
+# back again.
+sub _linear ( $n ) {
+	my $c = $n / 255;
+	$c <= 0.04045 ? $c / 12.92 : ( ( $c + 0.055 ) / 1.055 ) ** 2.4;
+	}
+
+sub _unlinear ( $c ) {
+	$c = $c < 0 ? 0 : $c > 1 ? 1 : $c;
+	my $n = $c <= 0.0031308 ? $c * 12.92 : 1.055 * $c ** ( 1 / 2.4 ) - 0.055;
+	int( 255 * $n + 0.5 );
+	}
+
+# Oklab is a color space where changing the lightness doesn't appear to
+# change the hue. It has a lightness from 0 to 1 and two color axes,
+# usually called a and b. The hue is the angle of those two, and the
+# chroma is their length. See https://bottosson.github.io/posts/oklab/,
+# where these numbers come from.
+sub _rgb_to_oklab ( @rgb ) {
+	my( $red, $green, $blue ) = map { _linear( $_ ) } @rgb;
+
+	my( $l, $m, $s ) = map { $_ ** ( 1 / 3 ) } (
+		0.4122214708 * $red + 0.5363325363 * $green + 0.0514459929 * $blue,
+		0.2119034982 * $red + 0.6806995451 * $green + 0.1073969566 * $blue,
+		0.0883024619 * $red + 0.2817188376 * $green + 0.6299787005 * $blue,
+		);
+
+	return (
+		0.2104542553 * $l + 0.7936177850 * $m - 0.0040720468 * $s,
+		1.9779984951 * $l - 2.4285922050 * $m + 0.4505937099 * $s,
+		0.0259040371 * $l + 0.7827717662 * $m - 0.8086757660 * $s,
+		);
+	}
+
+sub _oklab_to_linear ( $lightness, $u, $v ) {
+	my( $l, $m, $s ) = map { $_ ** 3 } (
+		$lightness + 0.3963377774 * $u + 0.2158037573 * $v,
+		$lightness - 0.1055613458 * $u - 0.0638541728 * $v,
+		$lightness - 0.0894841775 * $u - 1.2914855480 * $v,
+		);
+
+	return (
+		 4.0767416621 * $l - 3.3077115913 * $m + 0.2309699292 * $s,
+		-1.2684380046 * $l + 2.6097574011 * $m - 0.3413193965 * $s,
+		-0.0041960863 * $l - 0.7034186147 * $m + 1.7076147010 * $s,
+		);
+	}
+
+# Some Oklab colors don't fit in sRGB. For those, use the most chroma
+# that does fit, which keeps the lightness and the hue.
+sub _oklab_to_rgb ( $lightness, $u, $v ) {
+	my $fits = sub ( $scale ) {
+		not grep { $_ < -0.0001 or $_ > 1.0001 }
+			_oklab_to_linear( $lightness, $scale * $u, $scale * $v );
+		};
+
+	my $scale = 1;
+	unless( $fits->( $scale ) ) {
+		my( $low, $high ) = ( 0, 1 );
+		foreach ( 1 .. 20 ) {
+			$scale = ( $low + $high ) / 2;
+			$fits->( $scale ) ? ( $low = $scale ) : ( $high = $scale );
+			}
+		$scale = $low;
+		}
+
+	map { _unlinear( $_ ) } _oklab_to_linear( $lightness, $scale * $u, $scale * $v );
 	}
 
 =head2 Character shortcuts
