@@ -112,18 +112,6 @@ excluded from the distribution (see MANIFEST.SKIP).
   `git show HEAD:lib/Antsy.pm` into a scratch lib directory and
   `prove -I` that.
 
-## Before the next release (0.908)
-
-Nothing in this list is done yet.
-
-* Changes needs an entry. These are breaking:
-  * `reset` and `reverse` are no longer exported (`:all`, `:text`, and
-    `:control` no longer provide them). A program that imports `:all`
-    and still calls `reset` silently gets Perl's builtin.
-  * The `%s` export tag and the stray `_black` through `_white`
-    functions (which emitted SGR 0-7) are gone.
-* `examples/back_up_three_lines.pl` isn't in MANIFEST.
-
 ## To Do
 
 * Scroll regions: `scroll_region( TOP, BOTTOM )` (DECSTBM) and
