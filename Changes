@@ -1,5 +1,11 @@
 # Changes for Antsy
 
+0.909 UNRELEASED
+	* add text_get_color and bg_get_color to ask the terminal for its default colors, and text_color_request and bg_color_request for the query sequences (#12)
+	* add text_contrasting_color and bg_contrasting_color, which choose black or white to stand out from the terminal's default colors (#12)
+	* add text_is_dark, text_is_light, bg_is_dark (also is_dark_background), and bg_is_light (#12)
+	* add luminance, contrast_ratio, and readable_color, with the new :color export tag (#12)
+
 0.908 2026-10-18T18:48:39Z
 	* BREAKING: reset and reverse are no longer exported because they replaced Perl's builtins. Use reset_all or normal, and inverse or reverse_video.
 	* BREAKING: removed the stray _black through _white functions, which emitted SGR 0-7 instead of colors
