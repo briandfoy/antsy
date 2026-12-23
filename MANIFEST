@@ -14,6 +14,7 @@ README.pod
 SECURITY.md
 t/aliases.t
 t/attributes.t
+t/color_tools.t
 t/colors.t
 t/cursor.t
 t/erase.t

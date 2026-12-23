@@ -624,6 +624,36 @@ remember the numbers. For example, C<cursor_bar> is C<cursor_shape(6)>.
 
 =back
 
+=head2 Finding useful colors
+
+These ask the terminal for its default text and background colors.
+
+=over 4
+
+=item * text_get_color( [ TIMEOUT ] )
+
+=item * bg_get_color( [ TIMEOUT ] )
+
+Ask the terminal for its default text or background color, and return
+the red, green, and blue values, each from 0 to 255:
+
+	my( $r, $g, $b ) = bg_get_color();
+
+They work the same way as C<cursor_get_position>, with the same
+TIMEOUT and the same need for F</dev/tty> and L<Term::ReadKey>. They
+return the empty list if there's no answer.
+
+=item * text_color_request
+
+=item * bg_color_request
+
+The sequences that ask the terminal for its default text color (OSC 10)
+or background color (OSC 11). The terminal answers on its input, not its
+output. Use these if you read the terminal yourself; otherwise use
+C<text_get_color> and C<bg_get_color>.
+
+=back
+
 =cut
 
 sub _256 ( $i, $n ) {
@@ -1010,6 +1040,74 @@ BEGIN {
 		*{$bg_name} = sub () { $bg_value };
 		_export( $bg_name, 'bg' );
 		}
+	}
+
+# Finding useful colors. See the section with that name in the docs.
+BEGIN {
+	my @groups = (
+		# EXPORT_TAG  NAMES
+		[ qw( text    text_color_request text_get_color ) ],
+		[ qw( bg      bg_color_request   bg_get_color   ) ],
+		);
+
+	foreach my $group ( @groups ) {
+		my( $export_tag, @names ) = @$group;
+		_export( $_, $export_tag ) for @names;
+		}
+	}
+
+sub _osc_text () { 10 }  # the OSC number for the default text color
+sub _osc_bg   () { 11 }  # the OSC number for the default background color
+
+# The terminal answers these on its input with
+# OSC N ; rgb:RRRR/GGGG/BBBB ST, where N is the same OSC number.
+sub text_color_request () { _color_request( _osc_text() ) }
+sub bg_color_request   () { _color_request( _osc_bg()   ) }
+
+sub _color_request ( $n ) { OSC() . $n . ';?' . ST() }
+
+sub text_get_color ( $timeout = 0.5 ) { _get_terminal_color( _osc_text(), $timeout ) }
+sub bg_get_color   ( $timeout = 0.5 ) { _get_terminal_color( _osc_bg(),   $timeout ) }
+
+sub _get_terminal_color ( $n, $timeout ) {
+	my $reply = _ask_terminal( _color_request( $n ), qr/\e\]$n;.*?(?:\a|\e\\)/s, $timeout );
+	_parse_color_report( $n, $reply );
+	}
+
+# Send a query to the terminal and return its reply, which is complete
+# when it matches $end. Raw mode keeps the reply from being echoed and
+# lets it arrive without a newline. Some terminals never answer, so give
+# up after $timeout seconds without a character.
+sub _ask_terminal ( $query, $end, $timeout ) {
+	state $have_readkey = eval { require Term::ReadKey };
+	unless( $have_readkey ) {
+		carp "Asking the terminal for its colors needs Term::ReadKey";
+		return '';
+		}
+
+	open my $tty, '+<', '/dev/tty' or do {
+		carp "Couldn't open /dev/tty to ask the terminal for its colors: $!";
+		return '';
+		};
+	my $old = select $tty; $| = 1; select $old;
+
+	Term::ReadKey::ReadMode( 'raw', $tty );
+	print { $tty } $query;
+	my $reply = '';
+	while( defined( my $char = Term::ReadKey::ReadKey( $timeout, $tty ) ) ) {
+		$reply .= $char;
+		last if $reply =~ $end;
+		}
+	Term::ReadKey::ReadMode( 'restore', $tty );
+
+	$reply;
+	}
+
+# Each component has 2 or 4 hex digits. Scale them to 0-255.
+sub _parse_color_report ( $n, $reply ) {
+	state $hex = qr/((?:[0-9a-f]{2}){1,2})/i;
+	my @components = $reply =~ m{\e\]$n;rgb:$hex/$hex/$hex(?:\a|\e\\)} or return;
+	map { int( 255 * hex( $_ ) / ( 16 ** length( $_ ) - 1 ) + 0.5 ) } @components;
 	}
 
 =head2 Character shortcuts
