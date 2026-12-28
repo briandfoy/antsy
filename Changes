@@ -6,6 +6,7 @@
 	* add text_is_dark, text_is_light, bg_is_dark (also is_dark_background), and bg_is_light (#12)
 	* add luminance, contrast_ratio, and readable_color, with the new :color export tag (#12)
 	* iterm_fg_color and iterm_bg_color no longer hang when the terminal doesn't answer
+	* text_256, bg_256, text_rgb, and bg_rgb now return the empty string for a bad value instead of emitting it
 
 0.908 2026-10-18T18:48:39Z
 	* BREAKING: reset and reverse are no longer exported because they replaced Perl's builtins. Use reset_all or normal, and inverse or reverse_video.

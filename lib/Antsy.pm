@@ -424,7 +424,9 @@ Draw a line through the text (SGR 9), which the standard calls
 
 Make the foreground the color N in the xterm 256 color chart.
 
-This dies if N is not a positive number between 0 and 255 (inclusive).
+N is a whole number from 0 to 255. Any other value carps and returns the
+empty string. C<bg_256>, C<bg_rgb>, and C<text_rgb> treat bad values the
+same way.
 
 =item * text_black
 
@@ -729,11 +731,26 @@ values. A bad color carps and returns the empty list.
 =cut
 
 sub _256 ( $i, $n ) {
-	carp "Bad 256 $n" unless( int($n) == $n and $n >= 0 and $n <= 255 );
+	unless( defined $n and $n =~ /\A[0-9]+\z/ and $n <= 255 ) {
+		carp "Bad 256 color <" . ( $n // 'undef' ) . ">. Should be a whole number from 0 to 255";
+		return '';
+		}
 	_seq( 'm', $i, 5, $n );
 	}
 
 sub _bg () { 48 }  # a magic number that applies the SGR to the background
+
+# Carps and returns false unless it gets a reference to three whole
+# numbers from 0 to 255.
+sub _check_rgb ( $rgb ) {
+	my @rgb = ref $rgb eq 'ARRAY' ? @$rgb : $rgb;
+	return 1 if @rgb == 3
+		and 3 == grep { defined $_ and /\A[0-9]+\z/ and $_ <= 255 } @rgb;
+
+	my $values = join ' ', map { $_ // 'undef' } @rgb;
+	carp "Bad color <$values>. Should be three whole numbers from 0 to 255";
+	return 0;
+	}
 
 # _erase forms an erase sequence (J for the display, K for the line).
 # An argument that isn't allowed carps and returns the empty string,
@@ -753,10 +770,7 @@ sub _export ( $name, $tag ) {
 	}
 
 sub _rgb ( $i, $r, $g, $b ) {
-	carp "Bad RGB $r;$b;$g" unless
-		3 == grep { int($_) == $_ and $_ >= 0 and $_ <= 255 }
-			( $r, $b, $g );
-
+	return '' unless _check_rgb( [ $r, $g, $b ] );
 	_seq( 'm', $i, 2, $r, $g, $b );
 	}
 
@@ -1220,18 +1234,6 @@ sub _is_dark ( @rgb ) {
 
 # Whichever contrasts more with the color
 sub _black_or_white ( @rgb ) { _is_dark( @rgb ) ? ( 255, 255, 255 ) : ( 0, 0, 0 ) }
-
-# Carps and returns false unless it gets a reference to three whole
-# numbers from 0 to 255.
-sub _check_rgb ( $rgb ) {
-	my @rgb = ref $rgb eq 'ARRAY' ? @$rgb : $rgb;
-	return 1 if @rgb == 3
-		and 3 == grep { defined $_ and /\A[0-9]+\z/ and $_ <= 255 } @rgb;
-
-	my $values = join ' ', map { $_ // 'undef' } @rgb;
-	carp "Bad color <$values>. Should be three whole numbers from 0 to 255";
-	return 0;
-	}
 
 # The luminance and contrast ratio formulas are from the WCAG.
 sub luminance ( $r, $g, $b ) {

@@ -61,6 +61,32 @@ subtest 'no bare color names with a leading underscore' => sub {
 		}
 	};
 
+subtest 'colors by number' => sub {
+	my @good = (
+		[ 'text_256', [ 0 ],           "\e[38;5;0m"         ],
+		[ 'bg_256',   [ 255 ],         "\e[48;5;255m"       ],
+		[ 'text_rgb', [ 1, 2, 3 ],     "\e[38;2;1;2;3m"     ],
+		[ 'bg_rgb',   [ 0, 140, 255 ], "\e[48;2;0;140;255m" ],
+		);
+	foreach my $row ( @good ) {
+		my( $name, $args, $expected ) = @$row;
+		is( $class->can( $name )->( @$args ), $expected, "$name returns the sequence for @$args" );
+		}
+
+	foreach my $bad ( 256, -1, 1.5, 'x', '1;31', undef ) {
+		my $shown = $bad // 'undef';
+		foreach my $name ( qw( text_256 bg_256 text_rgb bg_rgb ) ) {
+			my @args = $name =~ /256/ ? $bad : ( 1, 2, $bad );
+			my $list = $name =~ /256/ ? $shown : "1 2 $shown";
+			my @warnings;
+			local $SIG{__WARN__} = sub { push @warnings, @_ };
+			is( $class->can( $name )->( @args ), '', "$name returns the empty string for $list" );
+			is( scalar @warnings, 1, "$name warns once for $list" ) or diag( @warnings );
+			like( $warnings[0], qr/<\Q$list\E>/, "$name shows $list in the warning" );
+			}
+		}
+	};
+
 done_testing();
 
 __END__
@@ -86,6 +112,10 @@ sequence (C<CSI ... m>).
 It checks that each color is in the right export tag: C<:text> or
 C<:bg>, C<:all>, and C<:bright> for the bright colors, and that
 importing C<:text> really provides the text colors.
+
+It checks that the functions that take numbers, such as C<text_256> and
+C<text_rgb>, return the right sequence, and that for a bad number they
+warn and return the empty string.
 
 It also checks that there are no functions such as C<_black> and
 C<_white>, which an old bug defined and exported, and which emitted
