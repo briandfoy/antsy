@@ -5,5 +5,5 @@ use lib qw(lib);
 
 use Antsy;
 
-Antsy::iterm_bounce_dock_icon();
+print Antsy::iterm_fireworks();
 
