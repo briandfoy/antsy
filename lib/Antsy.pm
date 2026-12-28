@@ -1488,7 +1488,7 @@ sub _osc_1337 ( $content ) {
 
 # OSC 1337 ; CursorShape=[N] ST
 sub _iterm_set_cursor ( $n ) {
-	unless( $n == 0 or $n == 1 or $n == 2 ) {
+	unless( grep { $n eq $_ } 0 .. 2 ) {
 		carp "The cursor type can be 0, 1, or 2, but you specified <$n>";
 		return;
 		}

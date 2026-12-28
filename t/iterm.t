@@ -56,6 +56,12 @@ subtest iterm_set_cursor_shape => sub {
 	like( $bad, qr/\AThe cursor type can be 0, 1, or 2/, 'a bad shape warns' );
 	like( $bad, qr/UNDEF\z/, 'a bad shape returns nothing' );
 
+	foreach my $text ( 'x', '1;foo' ) {
+		my $output = run_perl( 'iTerm.app', "print Antsy::iterm_set_cursor_shape(q($text)) // q(UNDEF)" );
+		like( $output, qr/\AThe cursor type can be 0, 1, or 2/, "<$text> warns" );
+		like( $output, qr/UNDEF\z/, "<$text> returns nothing" );
+		}
+
 	my $other = run_perl( undef, 'print Antsy::iterm_set_cursor_shape(0) // q(UNDEF)' );
 	like( $other, qr/\AAntsy::iterm_set_cursor_shape only works in iTerm2 at /,
 		'outside iTerm2, it warns, naming itself' );
