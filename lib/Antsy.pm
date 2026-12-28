@@ -34,7 +34,7 @@ without knowing what's coming up.
 
 There are several modules that come close to this, but so far
 everything is incomplete or requires you to know all of the upcoming
-text ahead of time so you can use of it as an argument to a function.
+text ahead of time so you can use it as an argument to a function.
 I want to emit the sequence in a stream without knowing what's coming
 up.
 
@@ -42,7 +42,7 @@ up.
 
 =item * L<Term::ANSIColor>
 
-Wraps ANSI color stuff around text. This comes with Perl v5.10 and
+Wraps ANSI color stuff around text. This comes with Perl v5.6 and
 later.
 
 =item * L<Text::ANSI::Util>
@@ -58,13 +58,31 @@ I don't really know what this does.
 
 =back
 
-=head2 Methods
+=head2 Exports
+
+Nothing is exported by default. Ask for functions by name, or use these
+tags: C<:all>, C<:bg>, C<:bright>, C<:clear>, C<:color>, C<:control>
+(C<reset_all> and C<normal>), C<:cursor>, C<:erase>, C<:scroll>, and
+C<:text>.
+
+Antsy doesn't export the character shortcuts or the iTerm2 functions.
+Call those with their full names, such as C<Antsy::set_mark()>.
+
+=head2 Functions
 
 =over 4
 
 =item * bg_256( N )
 
-=item * bg_rgb
+Make the background the color N in the xterm 256 color chart. N is a
+whole number from 0 to 255. Any other value carps and returns the empty
+string.
+
+=item * bg_rgb( R, G, B )
+
+Make the background the color with these red, green, and blue values,
+if your terminal supports 24-bit color. Each value is a whole number
+from 0 to 255. Any other value carps and returns the empty string.
 
 =item * bg_black
 
@@ -141,8 +159,10 @@ Turn on bold
 
 =item * clear_to_screen_start
 
-Clear the part of the screen as indicated. Each of these start at the
-current cursor position.
+Clear the part of the screen or line as indicated. C<clear_screen> and
+C<clear_line> clear all of it, and the others clear from the cursor to
+the start or end. The cursor doesn't move. These emit the same sequences
+as the C<erase_> functions, such as C<erase_screen>.
 
 =item * conceal
 
@@ -422,11 +442,15 @@ Draw a line through the text (SGR 9), which the standard calls
 
 =item * text_256( N )
 
-Make the foreground the color N in the xterm 256 color chart.
+Make the foreground the color N in the xterm 256 color chart. N is a
+whole number from 0 to 255. Any other value carps and returns the empty
+string.
 
-N is a whole number from 0 to 255. Any other value carps and returns the
-empty string. C<bg_256>, C<bg_rgb>, and C<text_rgb> treat bad values the
-same way.
+=item * text_rgb( R, G, B )
+
+Make the foreground the color with these red, green, and blue values,
+if your terminal supports 24-bit color. Each value is a whole number
+from 0 to 255. Any other value carps and returns the empty string.
 
 =item * text_black
 
@@ -441,8 +465,6 @@ same way.
 =item * text_orange
 
 =item * text_red
-
-=item * text_rgb
 
 =item * text_white
 
@@ -1355,7 +1377,7 @@ sub _oklab_to_rgb ( $lightness, $u, $v ) {
 
 =item * OSC - ESC ]
 
-=item * ST - BELL or ESC \
+=item * ST - the string terminator. Antsy uses BELL, but ESC \ is also valid
 
 =item * SP - literal space
 
@@ -1370,23 +1392,29 @@ sub OSC  () { ESC() . ']' }
 sub SP   () { ' ' }
 sub ST   () { BELL() }
 
-=head2 Editor-specific codes
+=head2 Terminal-specific codes
 
 =head3 iTerm2
 
-iTerm2 supports proprietary
+iTerm2 supports proprietary escape sequences. Except for the link
+functions, these work only in iTerm2.
 
 =over 4
 
 =item * iterm_bg_color()
 
-=item * iterm_fg_color() OSC 4 ; -1; ? ST
+=item * iterm_fg_color()
 
-Returns an array reference of the decimal values for the Red, Green
-and Blue components of the background or foreground. These triplets
-may be 2 or 4 digits in each component. If this isn't iTerm2 (which
-also carps), or iTerm2 doesn't answer within half a second, each
-component is undef.
+Ask iTerm2 for its background color (C<OSC 4 ; -2 ; ? ST>) or foreground
+color (C<OSC 4 ; -1 ; ? ST>). These return an array reference of the
+red, green, and blue values. Each one is a string of 2 or 4 hexadecimal
+digits, such as C<ff> or C<ffff>. If this isn't iTerm2 (which also
+carps), or iTerm2 doesn't answer within half a second, each value is
+undef.
+
+These have the same need for F</dev/tty> and L<Term::ReadKey> as
+C<text_get_color> and C<bg_get_color>, which aren't just for iTerm2 and
+return numbers from 0 to 255.
 
 =cut
 
@@ -1437,7 +1465,7 @@ sub iterm_fg_color () { _iterm_rgb_query( -1 ) } # OSC 4 ; -1; ? ST
 Mark some text as a clickable URL.
 OSC 8 ; [params] ; [url] ST id is only param
 
-=item * iterm_linked_text( TEXT, URL, [, ID] )
+=item * iterm_linked_text( TEXT, URL [, ID] )
 
 =cut
 
@@ -1804,9 +1832,9 @@ You can push the current value on a stack and pop it off to return to the previo
 
 =head1 SOURCE AVAILABILITY
 
-This source is in Github:
+This source is in GitHub:
 
-	http://github.com/briandfoy/antsy
+	https://github.com/briandfoy/antsy
 
 =head1 AUTHOR
 
