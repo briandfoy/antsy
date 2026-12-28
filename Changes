@@ -12,6 +12,9 @@
 	* warnings that a function works only in iTerm2 now name the function you called
 	* add these iTerm2 functions, most of which were documented but didn't exist: post_notification, set_current_directory, change_profile, start_copy_to_clipboard, end_copy_to_clipboard, change_color_palette, add_annotation, add_hidden_annotation, background_image_file, copy_to_pasteboard, badge, set_touchbar_key_labels, push_touchbar_key_labels, pop_touchbar_key_labels, and unicode_version
 	* MIME::Base64, which comes with Perl, is now a prerequisite
+	* add more iTerm2 functions: post_rich_notification, progress_bar, progress_bar_error, progress_bar_paused, progress_bar_indeterminate, progress_bar_clear, and set_user_variable
+	* add mark_prompt, mark_command_start, mark_command_executed, and mark_command_finished to mark shell prompts and commands, in iTerm2 and other terminals
+	* add curly_underline
 
 0.908 2026-10-18T18:48:39Z
 	* BREAKING: reset and reverse are no longer exported because they replaced Perl's builtins. Use reset_all or normal, and inverse or reverse_video.

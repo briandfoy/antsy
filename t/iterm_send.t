@@ -44,6 +44,33 @@ my @good = (
 	[ 'unicode_version',           [ 9 ],                        '1337;UnicodeVersion=9' ],
 	[ 'unicode_version',           [ 'push' ],                   '1337;UnicodeVersion=push' ],
 	[ 'unicode_version',           [ 'pop', 'mine' ],            '1337;UnicodeVersion=pop mine' ],
+	[ 'post_rich_notification',    [ message => 'hello' ],       '1337;Notification=message=aGVsbG8=' ],
+	[ 'post_rich_notification',    [ message => 'hello', title => "\x{e9}" ],
+	                                                             '1337;Notification=title=w6k=;message=aGVsbG8=' ],
+	[ 'post_rich_notification',    [ image => 'hello', message => 'hello', subtitle => 'hello', title => 'hello' ],
+		'1337;Notification=title=aGVsbG8=;subtitle=aGVsbG8=;message=aGVsbG8=;image=aGVsbG8=' ],
+	[ 'progress_bar',              [ 0 ],                        '9;4;1;0' ],
+	[ 'progress_bar',              [ 50 ],                       '9;4;1;50' ],
+	[ 'progress_bar',              [ 100 ],                      '9;4;1;100' ],
+	[ 'progress_bar_error',        [],                           '9;4;2' ],
+	[ 'progress_bar_error',        [ 75 ],                       '9;4;2;75' ],
+	[ 'progress_bar_indeterminate', [],                          '9;4;3' ],
+	[ 'progress_bar_paused',       [],                           '9;4;4' ],
+	[ 'progress_bar_paused',       [ 25 ],                       '9;4;4;25' ],
+	[ 'progress_bar_clear',        [],                           '9;4;0' ],
+	[ 'set_user_variable',         [ 'gitBranch', 'hello' ],     '1337;SetUserVar=gitBranch=aGVsbG8=' ],
+	[ 'set_user_variable',         [ '_n1', "\x{263a}" ],       '1337;SetUserVar=_n1=4pi6' ],
+	[ 'set_user_variable',         [ 'gitBranch', '' ],          '1337;SetUserVar=gitBranch=' ],
+	);
+
+# Other terminals understand these too, so they don't check for iTerm2
+my @anywhere = (
+	[ 'mark_prompt',               [],                           '133;A' ],
+	[ 'mark_command_start',        [],                           '133;B' ],
+	[ 'mark_command_executed',     [],                           '133;C' ],
+	[ 'mark_command_finished',     [ 0 ],                        '133;D;0' ],
+	[ 'mark_command_finished',     [ 255 ],                      '133;D;255' ],
+	[ 'mark_command_finished',     [],                           '133;D' ],
 	);
 
 my @bad = (
@@ -65,6 +92,24 @@ my @bad = (
 	[ 'set_touchbar_key_labels',   [ 'F25', 'Help' ]     ],
 	[ 'unicode_version',           [ 10 ]                ],
 	[ 'unicode_version',           [ 9, 'mine' ]         ],
+	[ 'post_rich_notification',    []                    ],
+	[ 'post_rich_notification',    [ body => 'hello' ]   ],
+	[ 'post_rich_notification',    [ message => undef ]  ],
+	[ 'progress_bar',              [ undef ]             ],
+	[ 'progress_bar',              [ '' ]                ],
+	[ 'progress_bar',              [ -1 ]                ],
+	[ 'progress_bar',              [ 101 ]               ],
+	[ 'progress_bar',              [ 33.3 ]              ],
+	[ 'progress_bar_error',        [ 101 ]               ],
+	[ 'progress_bar_paused',       [ 'half' ]            ],
+	[ 'set_user_variable',         [ 'a.b', 'hello' ]    ],
+	[ 'set_user_variable',         [ 'a=b', 'hello' ]    ],
+	[ 'set_user_variable',         [ '', 'hello' ]       ],
+	[ 'set_user_variable',         [ undef, 'hello' ]    ],
+	[ 'set_user_variable',         [ 'gitBranch', undef ] ],
+	[ 'mark_command_finished',     [ 256 ]               ],
+	[ 'mark_command_finished',     [ -1 ]                ],
+	[ 'mark_command_finished',     [ 'ok' ]              ],
 
 	# A control character could end the sequence early
 	map( { my $text = $_; (
@@ -77,6 +122,9 @@ my @bad = (
 		[ 'push_touchbar_key_labels', [ $text ]          ],
 		[ 'pop_touchbar_key_labels',  [ $text ]          ],
 		[ 'unicode_version',          [ 'push', $text ]  ],
+		[ 'progress_bar',             [ $text ]          ],
+		[ 'set_user_variable',        [ $text, 'hello' ] ],
+		[ 'mark_command_finished',    [ $text ]          ],
 		) } "a\ab", "a\e\\b", "a\nb" ),
 	);
 
@@ -99,14 +147,14 @@ sub label {
 	}
 
 my %seen;
-my @names = grep { not $seen{$_}++ } map { $_->[0] } @good;
+my @names = grep { not $seen{$_}++ } map { $_->[0] } @good, @anywhere;
 
 subtest 'defined' => sub {
 	ok( defined &{"${class}::$_"}, "$_ is defined" ) for @names;
 	} or do { done_testing(); exit 1 };
 
 subtest 'in iTerm2' => sub {
-	foreach my $row ( @good ) {
+	foreach my $row ( @good, @anywhere ) {
 		my( $name, $args, $content ) = @$row;
 		my( $returned, $warnings ) = call( 'iTerm.app', $name, $args );
 		my $label = label( $name, $args );
@@ -135,6 +183,16 @@ subtest 'not in iTerm2' => sub {
 		}
 	};
 
+subtest 'works in any terminal' => sub {
+	foreach my $row ( @anywhere ) {
+		my( $name, $args, $content ) = @$row;
+		my( $returned, $warnings ) = call( 'Apple_Terminal', $name, $args );
+		my $label = label( $name, $args );
+		is_deeply( $returned, [ "\e]$content\a" ], "$label returns the sequence" );
+		is_deeply( $warnings, [], "$label doesn't warn" );
+		}
+	};
+
 done_testing();
 
 __END__
@@ -156,7 +214,8 @@ something, such as C<post_notification> and C<badge>: that each returns
 the right sequence in iTerm2, that a bad argument warns and returns
 nothing, and that anywhere else it warns, naming itself, and returns
 nothing. Text with a control character is a bad argument, because it
-could end the sequence early.
+could end the sequence early. The functions that mark shell prompts,
+such as C<mark_prompt>, return the same sequence in any terminal.
 
 Antsy recognizes iTerm2 by the C<TERM_PROGRAM> environment variable, so
 the test sets that and runs in any terminal. It checks the sequences, not

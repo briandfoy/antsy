@@ -173,6 +173,12 @@ as the C<erase_> functions, such as C<erase_screen>.
 Make the text invisible (if your terminal handles that). Show it again
 with C<reveal>.
 
+=item * curly_underline
+
+Turn on a curly underline (SGR 4:3), which programs often use to show a
+misspelling. Turn it off with C<no_underline>. This is newer than the
+other attributes, so some terminals don't show it.
+
 =item * cursor_back( [ N ] )
 
 =item * cursor_left( [ N ] )
@@ -396,7 +402,7 @@ Turn off strikethrough (SGR 29).
 
 =item * no_underline
 
-Turn off underlining (SGR 24).
+Turn off underlining, including the curly kind (SGR 24).
 
 =item * normal
 
@@ -992,6 +998,7 @@ BEGIN {
 		[ qw( text    faint          m    2 ) ],
 		[ qw( text    italic         m    3 ) ],
 		[ qw( text    underline      m    4 ) ],
+		[ qw( text    curly_underline m 4:3 ) ],
 		[ qw( text    blink          m    5 ) ],
 		[ qw( text    rapid_blink    m    6 ) ],
 		[ qw( text    reverse        m    7 ) ],
@@ -1399,7 +1406,8 @@ sub ST   () { BELL() }
 =head3 iTerm2
 
 iTerm2 supports proprietary escape sequences. Except for the link
-functions, these work only in iTerm2.
+functions and the ones that mark a shell prompt, these work only in
+iTerm2.
 
 =over 4
 
@@ -1484,6 +1492,52 @@ sub iterm_linked_text ( $text, $url, $id = undef ) {
 	iterm_end_link();
 	}
 
+=item * mark_prompt
+
+=item * mark_command_start
+
+=item * mark_command_executed
+
+=item * mark_command_finished( [ STATUS ] )
+
+Mark the parts of a shell session, so the terminal can do things such as
+jump from one prompt to the next. Print C<mark_prompt> right before the
+prompt, C<mark_command_start> right after it, C<mark_command_executed>
+right before the command's output, and C<mark_command_finished> right
+after the output:
+
+	print Antsy::mark_prompt(), 'prompt% ', Antsy::mark_command_start();
+	my $command = <STDIN>;
+	print Antsy::mark_command_executed();
+	system $command;
+	print Antsy::mark_command_finished( $? >> 8 );
+
+STATUS is the command's exit status, from 0 to 255. Any other STATUS
+carps and returns nothing. Leave it out only if the command never ran.
+
+These sequences come from the FinalTerm terminal, and iTerm2 isn't the
+only terminal that uses them, so these functions don't check for iTerm2.
+
+=cut
+
+# OSC 133 ; A ST
+# OSC 133 ; B ST
+# OSC 133 ; C ST
+# OSC 133 ; D ST
+# OSC 133 ; D ; [status] ST
+sub mark_prompt           () { OSC() . '133;A' . ST() }
+sub mark_command_start    () { OSC() . '133;B' . ST() }
+sub mark_command_executed () { OSC() . '133;C' . ST() }
+sub mark_command_finished ( $status = undef ) {
+	return OSC() . '133;D' . ST() unless defined $status;
+	unless( $status =~ /\A[0-9]{1,3}\z/ and $status <= 255 ) {
+		carp "Bad exit status <$status>. Should be a whole number from 0 to 255";
+		return;
+		}
+
+	OSC() . "133;D;$status" . ST();
+	}
+
 =item * iterm_set_cursor_shape( N )
 
 Change the cursor shape the iTerm2 way (C<OSC 1337 ; CursorShape=N ST>):
@@ -1527,16 +1581,21 @@ sub _iterm_osc ( $content ) {
 
 sub _osc_1337 ( $content ) { _iterm_osc( "1337;$content" ) }
 
-# Send the text as the base64 version of its UTF-8. Nothing is sent for
-# undef, since the empty string erases whatever the sequence sets.
+# The base64 version of the text's UTF-8
+sub _base64 ( $text ) {
+	utf8::encode( $text );
+	encode_base64( $text, '' );
+	}
+
+# Send the text as base64. Nothing is sent for undef, since the empty
+# string erases whatever the sequence sets.
 sub _osc_1337_base64 ( $prefix, $text ) {
 	unless( defined $text ) {
 		carp _called_sub() . " needs a defined value";
 		return;
 		}
 
-	utf8::encode( $text );
-	_osc_1337( $prefix . encode_base64( $text, '' ) );
+	_osc_1337( $prefix . _base64( $text ) );
 	}
 
 # Carps and returns false if the text has a control character. That could
@@ -1610,6 +1669,101 @@ sub post_notification ( $text ) {
 
 	_iterm_osc( "9;$text" );
 	}
+
+=item * post_rich_notification( KEY => VALUE, ... )
+
+Show a macOS notification that has more than one part. The same settings
+that can hide C<post_notification> can hide this one:
+
+	print Antsy::post_rich_notification(
+		title   => 'Build',
+		message => 'All tests passed',
+		);
+
+Use at least one of these keys. No keys, any other key, or an undefined
+value carps and returns nothing:
+
+=over 4
+
+=item * C<title>
+
+=item * C<subtitle>
+
+=item * C<message>
+
+=item * C<image>, the path to an image file on the Mac running iTerm2
+
+=back
+
+Each value is a character string, which Antsy encodes as UTF-8.
+
+=cut
+
+# OSC 1337 ; Notification=[key]=[base64] ; [key]=[base64] ... ST
+sub post_rich_notification ( %value_for ) {
+	my @keys = qw( title subtitle message image );
+
+	unless( %value_for ) {
+		carp "post_rich_notification needs at least one of <@keys>";
+		return;
+		}
+	foreach my $key ( sort keys %value_for ) {
+		unless( grep { $key eq $_ } @keys ) {
+			carp "Bad notification key <$key>. Should be one of <@keys>";
+			return;
+			}
+		unless( defined $value_for{$key} ) {
+			carp "post_rich_notification needs a defined value for <$key>";
+			return;
+			}
+		}
+
+	_osc_1337( 'Notification=' . join ';',
+		map { "$_=" . _base64( $value_for{$_} ) }
+		grep { exists $value_for{$_} } @keys
+		);
+	}
+
+=item * progress_bar( PERCENT )
+
+=item * progress_bar_error( [ PERCENT ] )
+
+=item * progress_bar_paused( [ PERCENT ] )
+
+=item * progress_bar_indeterminate
+
+=item * progress_bar_clear
+
+Show iTerm2's progress bar, change it to show an error or a pause, show
+that something is happening without saying how much is done, or take the
+bar away.
+
+PERCENT is a whole number from 0 to 100, so use C<int> if you calculate
+it. Anything else carps and returns nothing. Without a PERCENT,
+C<progress_bar_paused> keeps the amount that's already there.
+
+iTerm2 can hide a bar that hasn't changed for 15 seconds, so print it
+again at least that often. Print C<progress_bar_clear> when you're done.
+
+=cut
+
+# OSC 9 ; 4 ; [state] ST
+# OSC 9 ; 4 ; [state] ; [percent] ST
+sub _progress_bar ( $state, @percent ) {
+	foreach my $percent ( map { $_ // '' } @percent ) {
+		next if $percent =~ /\A(?:[0-9]{1,2}|100)\z/;
+		carp "Bad percentage <$percent>. Should be a whole number from 0 to 100";
+		return;
+		}
+
+	_iterm_osc( join ';', 9, 4, $state, @percent );
+	}
+
+sub progress_bar_clear         ()                   { _progress_bar( 0 ) }
+sub progress_bar               ( $percent )         { _progress_bar( 1, $percent ) }
+sub progress_bar_error         ( $percent = undef ) { _progress_bar( 2, $percent // () ) }
+sub progress_bar_indeterminate ()                   { _progress_bar( 3 ) }
+sub progress_bar_paused        ( $percent = undef ) { _progress_bar( 4, $percent // () ) }
 
 =item * set_current_directory( DIRECTORY )
 
@@ -1881,6 +2035,33 @@ Antsy encodes as UTF-8. An undefined value carps and returns nothing.
 
 # OSC 1337 ; SetBadgeFormat=[base64] ST
 sub badge ( $format ) { _osc_1337_base64( 'SetBadgeFormat=', $format ) }
+
+=item * set_user_variable( NAME, VALUE )
+
+Set one of iTerm2's
+L<user-defined variables|https://iterm2.com/documentation-scripting-fundamentals.html>
+for this session. Put C<user.> in front of NAME to use it in places such
+as the badge, which changes whenever the variable does:
+
+	print Antsy::badge( '\(user.gitBranch)' );
+	print Antsy::set_user_variable( 'gitBranch', 'master' );
+
+NAME can have ASCII letters, digits, and underscores, but can't start
+with a digit. VALUE is a character string, which Antsy encodes as UTF-8.
+Any other NAME, or an undefined VALUE, carps and returns nothing.
+
+=cut
+
+# OSC 1337 ; SetUserVar=[name]=[base64] ST
+sub set_user_variable ( $name, $value ) {
+	$name //= '';
+	unless( $name =~ /\A[A-Za-z_][A-Za-z0-9_]*\z/ ) {
+		carp "Bad variable name <$name>. Should be letters, digits, and underscores";
+		return;
+		}
+
+	_osc_1337_base64( "SetUserVar=$name=", $value );
+	}
 
 =item * downloads
 

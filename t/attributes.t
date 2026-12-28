@@ -15,6 +15,7 @@ my %attributes = (
 	faint            =>  2,
 	italic           =>  3,
 	underline        =>  4,
+	curly_underline  => '4:3',
 	blink            =>  5,
 	rapid_blink      =>  6,
 	reverse          =>  7,

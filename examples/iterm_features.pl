@@ -16,6 +16,33 @@ my @steps = (
 	[ 'post_notification: a notification that says "Hello from Antsy", if your iTerm2 and macOS settings allow it',
 		sub { Antsy::post_notification( 'Hello from Antsy' ) } ],
 
+	[ 'post_rich_notification: the same, but with "Antsy" as the title',
+		sub { Antsy::post_rich_notification( title => 'Antsy', message => 'Hello from Antsy' ) } ],
+
+	[ 'progress_bar: a progress bar that is 40 percent full',
+		sub { Antsy::progress_bar( 40 ) } ],
+
+	[ 'progress_bar_paused: the same bar, but paused',
+		sub { Antsy::progress_bar_paused() } ],
+
+	[ 'progress_bar_error: a bar that is 75 percent full and shows an error',
+		sub { Antsy::progress_bar_error( 75 ) } ],
+
+	[ 'progress_bar_indeterminate: a bar that keeps moving',
+		sub { Antsy::progress_bar_indeterminate() } ],
+
+	[ 'progress_bar_clear: the bar goes away',
+		sub { Antsy::progress_bar_clear() } ],
+
+	[ 'mark_prompt and the others: Command-Shift-Up can jump to "fake prompt%"',
+		sub {
+			Antsy::mark_prompt(), 'fake prompt% ', Antsy::mark_command_start(), "echo hello\n",
+			Antsy::mark_command_executed(), "hello\n", Antsy::mark_command_finished( 0 )
+			} ],
+
+	[ 'curly_underline: a word with a wavy line under it',
+		sub { Antsy::curly_underline(), 'mispeled', Antsy::no_underline() } ],
+
 	[ 'set_current_directory: nothing now, but it helps Command-click find files',
 		sub { Antsy::set_current_directory( getcwd() ) } ],
 
@@ -42,6 +69,9 @@ my @steps = (
 
 	[ 'badge: "Antsy" in large letters at the top right',
 		sub { Antsy::badge( 'Antsy' ) } ],
+
+	[ 'set_user_variable: the badge changes to "from a variable"',
+		sub { Antsy::badge( '\(user.antsy)' ), Antsy::set_user_variable( 'antsy', 'from a variable' ) } ],
 
 	[ 'badge: the badge goes away',
 		sub { Antsy::badge( '' ) } ],
