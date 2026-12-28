@@ -85,6 +85,7 @@ my %WriteMakefile = (
 
 	'PREREQ_PM' => {
 		'Carp' => '0',
+		'MIME::Base64' => '0',
 		},
 
 	'META_MERGE' => {

@@ -1,5 +1,6 @@
 load.t
 iterm.t
+iterm_send.t
 aliases.t
 attributes.t
 cursor.t

@@ -9,6 +9,8 @@ use experimental qw(signatures);
 use Carp     qw(carp);
 use Exporter qw(import);
 
+use MIME::Base64 qw(encode_base64);
+
 our( @EXPORT, @EXPORT_OK, %EXPORT_TAGS );
 
 our $VERSION = '0.908';
@@ -1512,14 +1514,37 @@ carp and return nothing.
 
 =cut
 
-sub _osc_1337 ( $content ) {
+# An OSC sequence that Antsy sends only to iTerm2
+sub _iterm_osc ( $content ) {
 	unless( _is_iterm() ) {
 		my $sub = _called_sub();
 		carp( "$sub only works in iTerm2" );
 		return;
 		}
 
-	OSC() . 1337 . ';' . $content . ST()
+	OSC() . $content . ST()
+	}
+
+sub _osc_1337 ( $content ) { _iterm_osc( "1337;$content" ) }
+
+# Send the text as the base64 version of its UTF-8. Nothing is sent for
+# undef, since the empty string erases whatever the sequence sets.
+sub _osc_1337_base64 ( $prefix, $text ) {
+	unless( defined $text ) {
+		carp _called_sub() . " needs a defined value";
+		return;
+		}
+
+	utf8::encode( $text );
+	_osc_1337( $prefix . encode_base64( $text, '' ) );
+	}
+
+# Carps and returns false if the text has a control character. That could
+# end the sequence early, and the terminal would act on what's left.
+sub _check_text ( $text ) {
+	return 1 if defined $text and $text !~ /[\x00-\x1f\x7f]/;
+	carp _called_sub() . " needs text without control characters";
+	return 0;
 	}
 
 # OSC 1337 ; CursorShape=[N] ST
@@ -1566,69 +1591,165 @@ Erase the scrollback history.
 # OSC 1337 ; ClearScrollback ST
 sub clear_scrollback_history () { state $s = _osc_1337( 'ClearScrollback' ); $s }
 
-=item * post_notification
+=item * post_notification( TEXT )
+
+Show TEXT in a macOS notification. Both iTerm2 and macOS have settings
+that can keep it from appearing, and Antsy can't tell if they do. iTerm2
+uses the same sequence for its progress bar, so a TEXT that is C<4> or
+starts with C<4;> carps and returns nothing.
 
 =cut
 
-# OSC 9 ; [Message content goes here] ST
+# OSC 9 ; [text] ST
+sub post_notification ( $text ) {
+	return unless _check_text( $text );
+	if( $text =~ /\A4(?:;|\z)/ ) {
+		carp "iTerm2 would show <$text> as a progress bar instead of a notification";
+		return;
+		}
 
-=item * set_current_directory
+	_iterm_osc( "9;$text" );
+	}
+
+=item * set_current_directory( DIRECTORY )
+
+Tell iTerm2 what the current directory is, which helps it find the files
+that you Command-click.
 
 =cut
 
-# OSC 1337 ; CurrentDir=[current directory] ST
+# OSC 1337 ; CurrentDir=[directory] ST
+sub set_current_directory ( $directory ) {
+	return unless _check_text( $directory );
+	_osc_1337( "CurrentDir=$directory" );
+	}
 
-=item * change_profile
+=item * change_profile( NAME )
+
+Switch the session to the iTerm2 profile with that name.
 
 =cut
 
-# OSC 1337 SetProfile=[new profile name] ST
+# OSC 1337 ; SetProfile=[name] ST
+sub change_profile ( $name ) {
+	return unless _check_text( $name );
+	_osc_1337( "SetProfile=$name" );
+	}
 
-=item * start_copy_to_clipboard
+=item * start_copy_to_clipboard( [ NAME ] )
 
 =item * end_copy_to_clipboard
 
+Copy everything that you print between these to the clipboard. NAME can
+be C<rule>, C<find>, or C<font>, for the clipboards that macOS uses for
+those. Leave it out for the usual one. Any other NAME carps and returns
+nothing.
+
 =cut
 
-# OSC 1337 ; CopyToClipboard=[clipboard name] ST
+# OSC 1337 ; CopyToClipboard=[name] ST
 # OSC 1337 ; EndCopy ST
+sub start_copy_to_clipboard ( $name = '' ) {
+	unless( grep { $name eq $_ } '', qw( rule find font ) ) {
+		carp "Bad clipboard name <$name>. Should be one of <rule find font>, or nothing";
+		return;
+		}
 
-=item * change_color_palette
+	_osc_1337( "CopyToClipboard=$name" );
+	}
 
-[key] gives the color to change. The accepted values are: fg bg bold link selbg selfg curbg curfg underline tab" black red green yellow blue magenta cyan white br_black br_red br_green br_yellow br_blue br_magenta br_cyan br_white
+sub end_copy_to_clipboard () { _osc_1337( 'EndCopy' ) }
 
-[value] gives the new color. The following formats are accepted:
+=item * change_color_palette( KEY, VALUE )
 
-RGB (three hex digits, like fff)
-RRGGBB (six hex digits, like f0f0f0)
-cs:RGB (like RGB but cs gives a color space)
-cs:RRGGBB (like RRGGBB but cs gives a color space)
-If a color space is given, it should be one of:
+Change one of the session's colors. KEY is one of these. Any other KEY
+carps and returns nothing:
 
-srgb (the standard sRGB color space)
-rgb (the device-specific color space)
-p3 (the standard P3 color space, whose gamut is supported on some newer hardware)
+=over 4
+
+=item * C<fg>, C<bg>, C<bold>, C<link>, C<match>, C<selfg>, C<selbg>,
+C<curfg>, C<curbg>, C<underline>, C<badge>, or C<tab>
+
+=item * C<black>, C<red>, C<green>, C<yellow>, C<blue>, C<magenta>,
+C<cyan>, or C<white>, or one of those with C<br_> in front for the bright
+version
+
+=item * C<preset>, where VALUE is the name of a color preset
+
+=back
+
+VALUE is the new color, which Antsy doesn't check beyond refusing control
+characters:
+
+=over 4
+
+=item * three or six hexadecimal digits, such as C<fff> or C<f0f0f0>
+
+=item * those digits after a color space (C<srgb>, C<rgb>, or C<p3>),
+such as C<p3:f0f0f0>
+
+=item * C<i:N>, to follow the color with that number, from 0 to 255, in
+the palette
+
+=item * C<default>, only for C<tab>, to go back to the usual color
+
+=back
 
 =cut
 
 # OSC 1337 ; SetColors=[key]=[value] ST
+sub change_color_palette ( $key, $value ) {
+	state $keys = [
+		qw( fg bg bold link match selfg selbg curfg curbg underline badge tab preset ),
+		map { ( $_, "br_$_" ) } qw( black red green yellow blue magenta cyan white ),
+		];
+	unless( grep { $key eq $_ } @$keys ) {
+		carp "Bad color key <$key>. Should be one of <@$keys>";
+		return;
+		}
+	return unless _check_text( $value );
 
+	_osc_1337( "SetColors=$key=$value" );
+	}
 
-=item * add_annotation
+=item * add_annotation( TEXT [, LENGTH [, X, Y ] ] )
 
-OSC 1337 ; AddAnnotation=[message] ST
-OSC 1337 ; AddAnnotation=[length] | [message] ST
-OSC 1337 ; AddAnnotation=[message] | [length] | [x-coord] | [y-coord] ST
-OSC 1337 ; AddHiddenAnnotation=[message] ST
-OSC 1337 ; AddHiddenAnnotation=[length] | [message] ST
-OSC 1337 ; AddHiddenAnnotation=[message] | [length] | [x-coord] | [y-coord] ST
-`[message]`: The message to attach to the annotation.
-`[length]`: The number of cells to annotate. Defaults to the rest of the line beginning at the start of the annotation.
-`[x-coord]` and `[y-coord]`: The starting coordinate for the annotation. Defaults to the cursor's coordinate.
+=item * add_hidden_annotation( TEXT [, LENGTH [, X, Y ] ] )
+
+Attach a note to some text in the terminal. LENGTH is the number of
+cells to annotate, which is the rest of the line if you leave it out. X
+and Y are where the annotation starts, which is the cursor position if
+you leave them out. C<add_annotation> opens the note right away, and
+C<add_hidden_annotation> doesn't.
+
+A TEXT with a C<|> in it, or a number that isn't a whole number, carps
+and returns nothing.
 
 =cut
 
-sub add_annotation () {}
+# The length goes before the text only when there are no coordinates:
+# OSC 1337 ; AddAnnotation=[text] ST
+# OSC 1337 ; AddAnnotation=[length] | [text] ST
+# OSC 1337 ; AddAnnotation=[text] | [length] | [x] | [y] ST
+sub _annotation ( $command, $text, @numbers ) {
+	return unless _check_text( $text );
+	if( $text =~ /\|/ ) {
+		carp "An annotation can't have a | in it, but you specified <$text>";
+		return;
+		}
+
+	my $whole = grep { defined $_ and /\A[0-9]+\z/ } @numbers;
+	unless( $whole == @numbers and grep { $whole == $_ } 0, 1, 3 ) {
+		carp "After the text, an annotation takes nothing, a length, or a length, x, and y, all whole numbers";
+		return;
+		}
+
+	my @parts = @numbers == 1 ? ( @numbers, $text ) : ( $text, @numbers );
+	_osc_1337( "$command=" . join '|', @parts );
+	}
+
+sub add_annotation        ( $text, @numbers ) { _annotation( 'AddAnnotation',       $text, @numbers ) }
+sub add_hidden_annotation ( $text, @numbers ) { _annotation( 'AddHiddenAnnotation', $text, @numbers ) }
 
 =item * hide_cursor_guide
 
@@ -1695,10 +1816,17 @@ sub iterm_bounce_dock_icon_once { iterm_attention( 'once' ) }
 sub iterm_unbounce_dock_icon    { iterm_attention( 'no' )   }
 sub iterm_fireworks             { iterm_attention( 'fireworks' )  }
 
-=item * background_image_file
+=item * background_image_file( [ FILE ] )
 
-OSC 1337 ; SetBackgroundImageFile=[base64] ST
-The value of [base64] is a base64-encoded filename to display as a background image. If it is an empty string then the background image will be removed. User confirmation is required as a security measure.
+Use the image in FILE as the session's background, or remove the
+background image if you leave out FILE. iTerm2 asks the user first. FILE
+is a character string, which Antsy encodes as UTF-8. An undefined value
+carps and returns nothing.
+
+=cut
+
+# OSC 1337 ; SetBackgroundImageFile=[base64] ST
+sub background_image_file ( $file = '' ) { _osc_1337_base64( 'SetBackgroundImageFile=', $file ) }
 
 =item * report_cell_cell
 
@@ -1715,12 +1843,16 @@ OSC 1337 ; ReportCellSize=[height];[width];[scale] ST
 
 OSC 1337 ; ReportCellSize=17.50;8.00;2.0 ST
 
-=item * copy_to_pasteboard
+=item * copy_to_pasteboard( TEXT )
 
-You can place a string in the system's pasteboard with this sequence:
+Put TEXT on the system's pasteboard, without printing it. TEXT is a
+character string, which Antsy encodes as UTF-8. An undefined value carps
+and returns nothing.
 
-OSC 1337 ; Copy=:[base64] ST
-Where [base64] is the base64-encoded string to copy to the pasteboard.
+=cut
+
+# OSC 1337 ; Copy=:[base64] ST
+sub copy_to_pasteboard ( $text ) { _osc_1337_base64( 'Copy=:', $text ) }
 
 =item * report_variable
 
@@ -1734,18 +1866,21 @@ Where [base64] is a base64-encoded value.
 
 https://iterm2.com/documentation-scripting-fundamentals.html
 
-=item * badge
+=item * badge( FORMAT )
 
-The badge may be set with the following control sequence:
+Set the L<badge|https://iterm2.com/documentation-badges.html>, the large
+label in the top right of the session. FORMAT can include iTerm2's
+variables, so use single quotes to keep the backslashes:
 
-https://iterm2.com/documentation-badges.html
+	print Antsy::badge( '\(session.name)' );
 
-OSC 1337 ; SetBadgeFormat=Base-64 encoded badge format ST
-Here's an example that works in bash:
+The empty string removes the badge. FORMAT is a character string, which
+Antsy encodes as UTF-8. An undefined value carps and returns nothing.
 
-# Set badge to show the current session name and git branch, if any is set.
-printf "\e]1337;SetBadgeFormat=%s\a" \
-  $(echo -n "\(session.name) \(user.gitBranch)" | base64)
+=cut
+
+# OSC 1337 ; SetBadgeFormat=[base64] ST
+sub badge ( $format ) { _osc_1337_base64( 'SetBadgeFormat=', $format ) }
 
 =item * downloads
 
@@ -1790,31 +1925,83 @@ When iTerm2 receives this it will respond with a status of ok or abort followed 
 
 If the user selects multiple files they will be placed in a directory within the tar file.
 
-=item * set_touchbar_key_levels
+=item * set_touchbar_key_labels( KEY, LABEL )
 
-You can configure touch bar key labels for function keys and for the "status" button. The code used is:
+Change the label of a key on the Touch Bar. KEY is C<F1> to C<F24>, or
+C<status> for the status button. Any other KEY carps and returns nothing.
 
-OSC 1337 ; SetKeyLabel=[key]=[value] ST
-Where [key] is one of F1, F2, ..., F24, to adjust a function key label; or it can be status to adjust the touch bar status button. You can also save and restore sets of key labels using a stack. To push the current key labels on the stack use:
+=item * push_touchbar_key_labels( [ NAME ] )
 
-OSC 1337 ; PushKeyLabels ST
-To pop them:
+=item * pop_touchbar_key_labels( [ NAME ] )
 
-OSC 1337 ; PopKeyLabels ST
-You can optionally label the entry in the stack when you push so that pop will pop multiple sets of key labels if needed. This is useful if a program crashes or an ssh session exits unexpectedly. The corresponding codes with labels are:
+Save the current Touch Bar labels on a stack, and restore them. If you
+give a NAME (in ASCII) when you push, popping that NAME also pops
+anything pushed after it.
 
-OSC 1337 ; PushKeyLabels=[label] ST
-OSC 1337 ; PopKeyLabels=[label] ST
-Where [label] is an ASCII string that works best if it is unique in the stack.
+=cut
 
-=item * unicode_version
+# OSC 1337 ; SetKeyLabel=[key]=[label] ST
+sub set_touchbar_key_labels ( $key, $label ) {
+	unless( $key =~ /\A(?:F(?:[1-9]|1[0-9]|2[0-4])|status)\z/ ) {
+		carp "Bad Touch Bar key <$key>. Should be F1 to F24, or status";
+		return;
+		}
+	return unless _check_text( $label );
 
-iTerm2 by default uses Unicode 9's width tables. The user can opt to use Unicode 8's tables with a preference (for backward compatibility with older locale databases). Since not all apps will be updated at the same time, you can tell iTerm2 to use a particular set of width tables with:
+	_osc_1337( "SetKeyLabel=$key=$label" );
+	}
 
-OSC 1337 ; UnicodeVersion=[n] ST
-Where [n] is 8 or 9
+# OSC 1337 ; PushKeyLabels ST
+# OSC 1337 ; PushKeyLabels=[name] ST
+# OSC 1337 ; PopKeyLabels ST
+# OSC 1337 ; PopKeyLabels=[name] ST
+sub _touchbar_stack ( $command, $name ) {
+	return _osc_1337( $command ) unless defined $name;
+	return unless _check_text( $name );
+	_osc_1337( "$command=$name" );
+	}
 
-You can push the current value on a stack and pop it off to return to the previous value by setting n to push or pop. Optionally, you may affix a label after push by setting n to something like push mylabel. This attaches a label to that stack entry. When you pop the same label, entries will be popped until that one is found. Set n to pop mylabel to effect this. This is useful if a program crashes or an ssh session ends unexpectedly.
+sub push_touchbar_key_labels ( $name = undef ) { _touchbar_stack( 'PushKeyLabels', $name ) }
+sub pop_touchbar_key_labels  ( $name = undef ) { _touchbar_stack( 'PopKeyLabels',  $name ) }
+
+=item * unicode_version( VERSION [, NAME ] )
+
+Choose which version of Unicode iTerm2 uses to decide how wide each
+character is. VERSION is one of these. Any other value carps and returns
+nothing:
+
+=over 4
+
+=item * C<8> or C<9>
+
+=item * C<push>, to save the current version on a stack
+
+=item * C<pop>, to restore it
+
+=back
+
+If you give a NAME when you push, popping that NAME also pops anything
+pushed after it. A NAME with C<8> or C<9> carps and returns nothing.
+
+=cut
+
+# OSC 1337 ; UnicodeVersion=[version] ST
+# OSC 1337 ; UnicodeVersion=[push or pop] [name] ST
+sub unicode_version ( $version, $name = undef ) {
+	unless( grep { $version eq $_ } qw( 8 9 push pop ) ) {
+		carp "Bad Unicode version <$version>. Should be one of <8 9 push pop>";
+		return;
+		}
+	return _osc_1337( "UnicodeVersion=$version" ) unless defined $name;
+
+	unless( $version eq 'push' or $version eq 'pop' ) {
+		carp "unicode_version takes a name only with push or pop";
+		return;
+		}
+	return unless _check_text( $name );
+
+	_osc_1337( "UnicodeVersion=$version $name" );
+	}
 
 =back
 
