@@ -142,6 +142,51 @@ subtest 'the text color' => sub {
 	is_deeply( \@asked, [ ( "\e]10;?\a" ) x 2 ], 'only the text_get_color calls asked' );
 	};
 
+subtest 'the iTerm2 colors' => sub {
+	my %numbers = (
+		iterm_fg_color => -1,
+		iterm_bg_color => -2,
+		);
+	my @no_color = ( undef, undef, undef );
+
+	# Answer one character at a time, as a terminal does, to check that
+	# the pattern recognizes the end of the reply.
+	my $finished;
+	no warnings qw(redefine);
+	local *Antsy::_ask_terminal = sub {
+		my( $query, $end ) = @_;
+		push @asked, $query;
+		my $reply = '';
+		foreach my $char ( split //, shift( @replies ) // '' ) {
+			$reply .= $char;
+			return $reply if $finished = $reply =~ $end;
+			}
+		$reply;
+		};
+
+	foreach my $name ( sort keys %numbers ) {
+		my $n    = $numbers{$name};
+		my $code = $class->can( $name );
+		local $ENV{TERM_PROGRAM} = 'iTerm.app';
+		@asked = ();
+		foreach my $end ( "\a", "\e\\" ) {
+			my $label = $end eq "\a" ? 'BEL' : 'ESC \\';
+			@replies = ( "\e]4;$n;rgb:ffff/8c8c/0000$end" );
+			is_deeply( $code->(), [ qw( ffff 8c8c 0000 ) ], "$name reads a reply that ends with $label" );
+			ok( $finished, "$name stops at $label" );
+			}
+		is_deeply( $code->(), \@no_color, "$name has no color if there's no answer" );
+		is_deeply( \@asked, [ ( "\e]4;$n;?\a" ) x 3 ], "$name sends the right query" );
+
+		$ENV{TERM_PROGRAM} = 'Apple_Terminal';
+		my @warnings;
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		is_deeply( $code->(), \@no_color, "$name has no color outside iTerm2" );
+		is( scalar @asked, 3, "$name doesn't ask outside iTerm2" );
+		is( scalar @warnings, 1, "$name warns once outside iTerm2" ) or diag( @warnings );
+		}
+	};
+
 sub is_near {
 	my( $got, $expected, $label ) = @_;
 	ok( abs( $got - $expected ) < 0.001, $label ) or diag( "got $got, expected $expected" );
@@ -255,6 +300,10 @@ private function that talks to it. That shows that each color is asked
 for once and remembered, that C<text_get_color> and C<bg_get_color>
 refresh it, and what each function returns when there's no answer. It
 doesn't test reading from a real terminal.
+
+It checks the same way that C<iterm_fg_color> and C<iterm_bg_color>
+recognize both terminators, give up when there's no answer, and don't
+ask at all outside iTerm2.
 
 It also checks C<luminance> and C<contrast_ratio> against known values,
 and that C<readable_color> reaches a contrast of 4.5:1 for several

@@ -23,9 +23,8 @@ excluded from the distribution (see MANIFEST.SKIP).
 * Leave README.pod and Makefile.PL alone unless asked. README.pod likely
   comes from a template, and Makefile.PL is a modulino.
 * Don't declare Term::ReadKey as a prerequisite. `cursor_get_position`
-  and the iTerm2 queries load it just in time, only when called.
-  (`cursor_get_position` carps and returns the empty list if it's
-  missing; the iTerm2 query's `require` dies.)
+  and the color queries load it just in time, only when called. If it's
+  missing, they carp and act as if the terminal didn't answer.
 * `cpan_tester_reports/` is brian's working directory for downloaded
   CPAN Testers reports. It's in MANIFEST.SKIP. Don't touch it.
 
@@ -124,8 +123,3 @@ excluded from the distribution (see MANIFEST.SKIP).
   answer with the RGB). The named ANSI colors (`text_yellow` and
   friends) have no fixed RGB, because the terminal's theme remaps them,
   so this is the only way to check one with `contrast_ratio`.
-* Fix `iterm_fg_color` and `iterm_bg_color`: `_iterm_query` has no
-  timeout, so it hangs if no answer comes, and it recognizes only BEL as
-  the end of the reply, not `ESC \`. Moving them onto `_ask_terminal`,
-  which `text_get_color` and `bg_get_color` use, would fix both.
-  `_parse_color_report` scales to 0-255, but these return hex strings.

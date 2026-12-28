@@ -1382,7 +1382,9 @@ iTerm2 supports proprietary
 
 Returns an array reference of the decimal values for the Red, Green
 and Blue components of the background or foreground. These triplets
-may be 2 or 4 digits in each component.
+may be 2 or 4 digits in each component. If this isn't iTerm2 (which
+also carps), or iTerm2 doesn't answer within half a second, each
+component is undef.
 
 =cut
 
@@ -1404,36 +1406,14 @@ sub _iterm_seq ( $command, @args ) {
 	OSC() . join( ';', @args, '' ) . $command . ST();
 	}
 
-sub _iterm_query ( $command, @args ) {
-	my $terminal = do {
-		state $rc = require Term::ReadKey;
-		chomp( my $tty = `/usr/bin/tty` );
-		# say "Term: ", $tty;
-		open my $terminal, '+<', $tty;
-		my $old = select( $terminal );
-		$|++;
-		select( $old );
-		$terminal;
-		};
-
-	print { $terminal } _iterm_seq( $command, @args );;
-	Term::ReadKey::ReadMode('raw');
-	my $response;
-	my $key;
-	while( defined ($key = Term::ReadKey::ReadKey(0)) ) {
-		$response .= $key;
-		last if ord( $key ) == 3; # Control-C
-		last if ord( $key ) == 7;
-	}
-	Term::ReadKey::ReadMode('normal');
-
-	$response;
-	}
-
+# Outside iTerm2 there's no query to send, so don't wait for an answer.
 sub _iterm_rgb_query ( $type ) {
-	state $OSC = qr/ ( \007 | \x1b \\ ) /xn;
-	my $response = _iterm_query( '?', 4, $type );
-	my( $r, $g, $b ) = $response =~ m|rgb:(.+?)/(.+?)/(.+?)$OSC|;
+	state $ST     = qr/ ( \007 | \x1b \\ ) /xn;
+	state $report = qr|rgb:(.+?)/(.+?)/(.+?)$ST|;
+
+	my $query    = _iterm_seq( '?', 4, $type );
+	my $response = defined $query ? _ask_terminal( $query, $report, 0.5 ) : '';
+	my( $r, $g, $b ) = $response =~ $report;
 	[ $r, $g, $b ]
 	}
 
