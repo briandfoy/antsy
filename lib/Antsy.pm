@@ -828,7 +828,7 @@ sub cursor_get_position ( $timeout = 0.5 ) {
 	my $reply = '';
 	while( defined( my $char = Term::ReadKey::ReadKey( $timeout, $tty ) ) ) {
 		$reply .= $char;
-		last if $char eq 'R';
+		last if $reply =~ /\e\[\d+;\d+R/a;
 		}
 	Term::ReadKey::ReadMode( 'restore', $tty );
 
