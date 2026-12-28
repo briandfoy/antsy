@@ -1398,9 +1398,17 @@ sub _is_term_type ( $id ) {
 
 sub _is_iterm { _is_term_type( _iterm_id() ) }
 
+# The name of the function that the program called, for warnings, no
+# matter how many other Antsy functions are in between.
+sub _called_sub () {
+	my $level = 0;
+	$level++ while caller( $level ) eq __PACKAGE__;
+	( caller( $level ) )[3];
+	}
+
 sub _iterm_seq ( $command, @args ) {
 	unless( _is_iterm() ) {
-		my $sub = ( caller(1) )[3];
+		my $sub = _called_sub();
 		carp( "$sub only works in iTerm2" );
 		return;
 		}
@@ -1478,7 +1486,7 @@ carp and return nothing.
 
 sub _osc_1337 ( $content ) {
 	unless( _is_iterm() ) {
-		my $sub = ( caller(1) )[3];
+		my $sub = _called_sub();
 		carp( "$sub only works in iTerm2" );
 		return;
 		}
@@ -1490,15 +1498,6 @@ sub _osc_1337 ( $content ) {
 sub _iterm_set_cursor ( $n ) {
 	unless( grep { $n eq $_ } 0 .. 2 ) {
 		carp "The cursor type can be 0, 1, or 2, but you specified <$n>";
-		return;
-		}
-
-	# Check here rather than leaving it to _osc_1337 so the warning
-	# names the public function (such as iterm_set_bar_cursor) instead
-	# of this one.
-	unless( _is_iterm() ) {
-		my $sub = ( caller(1) )[3];
-		carp( "$sub only works in iTerm2" );
 		return;
 		}
 

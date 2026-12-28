@@ -68,6 +68,17 @@ subtest iterm_set_cursor_shape => sub {
 	like( $other, qr/UNDEF\z/, 'outside iTerm2, it returns nothing' );
 	};
 
+subtest 'warnings name the function that was called' => sub {
+	my @names = qw( iterm_fg_color iterm_bg_color iterm_attention
+		iterm_bounce_dock_icon iterm_bounce_dock_icon_once
+		iterm_unbounce_dock_icon iterm_fireworks set_mark );
+	foreach my $name ( @names ) {
+		my $args = $name eq 'iterm_attention' ? 'q(once)' : '';
+		my $output = run_perl( 'Apple_Terminal', "Antsy::$name($args)" );
+		like( $output, qr/\AAntsy::$name only works in iTerm2 at /, "$name names itself" );
+		}
+	};
+
 done_testing();
 
 __END__
@@ -91,6 +102,9 @@ they warn (naming themselves) and return nothing, without an extra
 warning when C<TERM_PROGRAM> isn't set. It checks the same for
 C<iterm_set_cursor_shape>, plus that it rejects a shape other than 0,
 1, or 2.
+
+It also checks that the color, Dock icon, and mark functions name
+themselves in their warnings outside iTerm2.
 
 These functions remember their first answer, so each case runs in a
 separate perl.

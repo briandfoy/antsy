@@ -9,6 +9,7 @@
 	* text_256, bg_256, text_rgb, and bg_rgb now return the empty string for a bad value instead of emitting it
 	* cursor_get_position now works even if someone types an R before the terminal answers
 	* iterm_set_cursor_shape now rejects values that aren't numbers
+	* warnings that a function works only in iTerm2 now name the function you called
 
 0.908 2026-10-18T18:48:39Z
 	* BREAKING: reset and reverse are no longer exported because they replaced Perl's builtins. Use reset_all or normal, and inverse or reverse_video.
