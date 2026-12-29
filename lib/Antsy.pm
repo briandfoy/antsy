@@ -1475,11 +1475,23 @@ sub iterm_fg_color () { _iterm_rgb_query( -1 ) } # OSC 4 ; -1; ? ST
 Mark some text as a clickable URL.
 OSC 8 ; [params] ; [url] ST id is only param
 
+An undefined URL, a URL or ID with a control character, or an ID with a
+semicolon or colon carps and returns nothing.
+
 =item * iterm_linked_text( TEXT, URL [, ID] )
+
+Return TEXT as a clickable URL. If C<iterm_start_link> wouldn't take the
+URL or ID, this carps and returns TEXT without the link.
 
 =cut
 
 sub iterm_start_link ( $url, $id = undef ) {
+	return unless _check_text( $url );
+	if( defined $id and $id =~ /[\x00-\x1f\x7f;:]/ ) {
+		carp _called_sub() . " needs an ID without control characters, semicolons, or colons";
+		return;
+		}
+
 	$id = defined $id ? "id=$id" : '';
 	OSC() . 8 . ';' . $id . ';' . $url . ST();
 	}
@@ -1487,9 +1499,8 @@ sub iterm_start_link ( $url, $id = undef ) {
 sub iterm_end_link () { OSC() . 8 . ';;' . ST() }
 
 sub iterm_linked_text ( $text, $url, $id = undef ) {
-	iterm_start_link( $url, $id ) .
-	$text .
-	iterm_end_link();
+	my $start = iterm_start_link( $url, $id ) // return $text;
+	$start . $text . iterm_end_link();
 	}
 
 =item * mark_prompt

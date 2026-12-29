@@ -71,6 +71,9 @@ my @anywhere = (
 	[ 'mark_command_finished',     [ 0 ],                        '133;D;0' ],
 	[ 'mark_command_finished',     [ 255 ],                      '133;D;255' ],
 	[ 'mark_command_finished',     [],                           '133;D' ],
+	[ 'iterm_start_link',          [ 'http://example.com/a;b' ], '8;;http://example.com/a;b' ],
+	[ 'iterm_start_link',          [ 'http://example.com/', 'a1' ], '8;id=a1;http://example.com/' ],
+	[ 'iterm_end_link',            [],                           '8;;' ],
 	);
 
 my @bad = (
@@ -110,6 +113,9 @@ my @bad = (
 	[ 'mark_command_finished',     [ 256 ]               ],
 	[ 'mark_command_finished',     [ -1 ]                ],
 	[ 'mark_command_finished',     [ 'ok' ]              ],
+	[ 'iterm_start_link',          [ undef ]             ],
+	[ 'iterm_start_link',          [ 'http://example.com/', 'a;b' ] ],
+	[ 'iterm_start_link',          [ 'http://example.com/', 'a:b' ] ],
 
 	# A control character could end the sequence early
 	map( { my $text = $_; (
@@ -125,6 +131,8 @@ my @bad = (
 		[ 'progress_bar',             [ $text ]          ],
 		[ 'set_user_variable',        [ $text, 'hello' ] ],
 		[ 'mark_command_finished',    [ $text ]          ],
+		[ 'iterm_start_link',         [ $text ]          ],
+		[ 'iterm_start_link',         [ 'http://example.com/', $text ] ],
 		) } "a\ab", "a\e\\b", "a\nb" ),
 	);
 
@@ -193,6 +201,26 @@ subtest 'works in any terminal' => sub {
 		}
 	};
 
+subtest 'iterm_linked_text' => sub {
+	my $url = 'http://example.com/';
+	my @rows = (
+		# ARGUMENTS                RETURNS                                  WARNINGS
+		[ [ 'here', $url ],        "\e]8;;$url\ahere\e]8;;\a",              0 ],
+		[ [ 'here', $url, 'a1' ],  "\e]8;id=a1;$url\ahere\e]8;;\a",         0 ],
+		[ [ 'here', undef ],       'here',                                  1 ],
+		[ [ 'here', "a\ab" ],      'here',                                  1 ],
+		[ [ 'here', $url, 'a;b' ], 'here',                                  1 ],
+		);
+	foreach my $row ( @rows ) {
+		my( $args, $expected, $count ) = @$row;
+		my( $returned, $warnings ) = call( 'Apple_Terminal', 'iterm_linked_text', $args );
+		my $label = label( 'iterm_linked_text', $args );
+		is_deeply( $returned, [ $expected ], "$label returns the text" . ( $count ? ' without a link' : ' as a link' ) );
+		is( scalar @$warnings, $count, $count ? "$label warns once" : "$label doesn't warn" ) or diag( @$warnings );
+		like( $warnings->[0], qr/\AAntsy::iterm_linked_text /, "$label names itself in the warning" ) if $count;
+		}
+	};
+
 done_testing();
 
 __END__
@@ -215,7 +243,9 @@ the right sequence in iTerm2, that a bad argument warns and returns
 nothing, and that anywhere else it warns, naming itself, and returns
 nothing. Text with a control character is a bad argument, because it
 could end the sequence early. The functions that mark shell prompts,
-such as C<mark_prompt>, return the same sequence in any terminal.
+such as C<mark_prompt>, and the link functions return the same sequence
+in any terminal. With a bad URL or ID, C<iterm_linked_text> still
+returns the text, without the link.
 
 Antsy recognizes iTerm2 by the C<TERM_PROGRAM> environment variable, so
 the test sets that and runs in any terminal. It checks the sequences, not
