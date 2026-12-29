@@ -152,6 +152,36 @@ subtest cursor_shape => sub {
 		}
 	};
 
+subtest 'scroll region' => sub {
+	foreach my $name ( qw( scroll_region scroll_region_reset ) ) {
+		ok( defined &{"${class}::$name"}, "$name is defined" );
+		ok( $exportable{$name}, "$name is in \@EXPORT_OK" );
+		foreach my $tag ( qw( all scroll ) ) {
+			my $count = grep { $_ eq $name } $Antsy::EXPORT_TAGS{$tag}->@*;
+			is( $count, 1, "$name is in :$tag once" );
+			}
+		}
+
+	is( Antsy::scroll_region( 1, 23 ),  "\e[1;23r", 'scroll_region( 1, 23 )' );
+	is( Antsy::scroll_region( 9, 10 ),  "\e[9;10r", 'scroll_region( 9, 10 ) compares numbers, not strings' );
+	is( Antsy::scroll_region_reset(),   "\e[r",     'scroll_region_reset has no numbers' );
+
+	my @bad = (
+		[ 0, 10 ], [ -1, 10 ], [ 1.5, 10 ], [ 'x', 10 ], [ undef, 10 ], [ '', 10 ],
+		[ 1, 0 ], [ 1, 'x' ], [ 1, undef ], [ 1, "9\n" ],
+		[ 5, 5 ], [ 10, 9 ],
+		);
+	foreach my $bad ( @bad ) {
+		my $shown = join ' ', map { $_ // 'undef' } @$bad;
+		my $label = $shown =~ s/\n/\\n/r;
+		my @warnings;
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		is( Antsy::scroll_region( @$bad ), '', "scroll_region returns the empty string for <$label>" );
+		is( scalar @warnings, 1, "it warns once for <$label>" ) or diag( @warnings );
+		like( $warnings[0], qr/<\Q$shown\E>/, "it shows <$label> in the warning" );
+		}
+	};
+
 # cursor_get_position needs a real terminal to answer, so this checks
 # that it's exported and that the reply parser works.
 subtest cursor_get_position => sub {
@@ -200,6 +230,9 @@ but warns, and that turning off the C<deprecated> warnings silences it.
 
 It checks C<cursor_shape> for each shape, its default, and bad values,
 and each named shape such as C<cursor_bar>.
+
+It checks C<scroll_region> and C<scroll_region_reset>, and that rows
+that don't make a region warn and return the empty string.
 
 C<cursor_get_position> needs a real terminal to answer, so the test
 only checks that it's exported and that its reply parser works.

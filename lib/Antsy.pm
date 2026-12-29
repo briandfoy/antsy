@@ -437,6 +437,30 @@ or call it with its full name, C<Antsy::reverse()>.
 
 Scroll down N lines. See C<cursor_up> for how N works.
 
+=item * scroll_region( TOP, BOTTOM )
+
+Scroll only the rows from TOP to BOTTOM, and leave the rest of the
+screen alone (L<DECSTBM|https://vt100.net/docs/vt510-rm/DECSTBM.html>).
+The first row is 1. For example, on a screen with 24 rows, this keeps a
+status line in the last one:
+
+	print scroll_region( 1, 23 );
+	print cursor_position( 24, 1 ), 'Working...', cursor_position( 1, 1 );
+	print "$_\n" foreach @lines;
+	print scroll_region_reset;
+
+This also moves the cursor to the top left of the screen. The region
+stays in effect after your program ends, so use C<scroll_region_reset>
+when you're done.
+
+Both rows must be whole numbers greater than 0, and TOP must be less
+than BOTTOM. Anything else carps and returns the empty string.
+
+=item * scroll_region_reset
+
+Scroll the whole screen again. This also moves the cursor to the top
+left of the screen.
+
 =item * scroll_up( [ N ] )
 
 Scroll up N lines. See C<cursor_up> for how N works.
@@ -925,6 +949,18 @@ BEGIN {
 		}
 	}
 
+# Terminals ignore a region that doesn't have at least two rows.
+sub scroll_region ( $top, $bottom ) {
+	unless( 2 == grep { defined $_ and /\A[0-9]+\z/ } $top, $bottom and $top > 0 and $top < $bottom ) {
+		my $rows = join ' ', map { $_ // 'undef' } $top, $bottom;
+		carp "Bad scroll region <$rows>. Should be two whole numbers greater than 0, and the first must be less than the second";
+		return '';
+		}
+	_seq( 'r', $top, $bottom );
+	}
+
+sub scroll_region_reset () { _seq( 'r' ) }
+
 sub text_256 ( $n         ) { _256( _text(), $n ) }
 sub text_rgb ( $r, $g, $b ) { _rgb( _text(), $r, $g, $b ) }
 
@@ -936,7 +972,7 @@ BEGIN {
 		erase_in_display erase_in_line cursor_row_column
 		cursor_position cursor_home cursor_line_start
 		cursor_position_request cursor_get_position
-		cursor_shape
+		cursor_shape scroll_region scroll_region_reset
 		);
 
 	push @EXPORT_OK, @subs;
@@ -945,6 +981,7 @@ BEGIN {
 	push $EXPORT_TAGS{text  }->@*, grep { /\Atext_/   } @subs;
 	push $EXPORT_TAGS{erase }->@*, grep { /\Aerase_/  } @subs;
 	push $EXPORT_TAGS{cursor}->@*, grep { /\Acursor_/ } @subs;
+	push $EXPORT_TAGS{scroll}->@*, grep { /\Ascroll_/ } @subs;
 	}
 
 BEGIN {

@@ -110,8 +110,3 @@ excluded from the distribution (see MANIFEST.SKIP).
 * To show a test catches a bug, run it against the previous version:
   `git show HEAD:lib/Antsy.pm` into a scratch lib directory and
   `prove -I` that.
-
-## To Do
-
-* Scroll regions: `scroll_region( TOP, BOTTOM )` (DECSTBM) and
-  `scroll_region_reset`, maybe origin mode on and off.

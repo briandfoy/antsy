@@ -16,6 +16,7 @@
 	* add more iTerm2 functions: post_rich_notification, progress_bar, progress_bar_error, progress_bar_paused, progress_bar_indeterminate, progress_bar_clear, and set_user_variable
 	* add mark_prompt, mark_command_start, mark_command_executed, and mark_command_finished to mark shell prompts and commands, in iTerm2 and other terminals
 	* add curly_underline
+	* add scroll_region and scroll_region_reset to scroll only some rows of the screen
 	* iterm_start_link and iterm_linked_text no longer make a link from a URL or ID that would break the sequence
 	* hide_cursor, show_cursor, save_cursor, and restore_cursor now warn that they're deprecated. Use cursor_hide, cursor_show, cursor_save, and cursor_restore.
 	* cursor_position and cursor_row_column now treat a bad row or column as 1 instead of emitting it
