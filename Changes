@@ -5,6 +5,7 @@
 	* add text_contrasting_color and bg_contrasting_color, which choose black or white to stand out from the terminal's default colors (#12)
 	* add text_is_dark, text_is_light, bg_is_dark (also is_dark_background), and bg_is_light (#12)
 	* add luminance, contrast_ratio, and readable_color, with the new :color export tag (#12)
+	* add palette_get_color to ask the terminal for a palette color by its number, and palette_color_request for the query sequence
 	* iterm_fg_color and iterm_bg_color no longer hang when the terminal doesn't answer
 	* text_256, bg_256, text_rgb, and bg_rgb now return the empty string for a bad value instead of emitting it
 	* cursor_get_position now works even if someone types an R before the terminal answers

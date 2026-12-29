@@ -704,6 +704,26 @@ or background color (OSC 11). The terminal answers on its input, not its
 output. Use these if you read the terminal yourself; otherwise use
 C<text_get_color> and C<bg_get_color>.
 
+=item * palette_get_color( N [, TIMEOUT] )
+
+Ask the terminal for color N in its palette, and return the red, green,
+and blue values, each from 0 to 255:
+
+	my( $r, $g, $b ) = palette_get_color( 3 );
+
+N is the same number that C<text_256> takes, from 0 to 255. The terminal
+decides what each color is.
+
+This always asks, and works the same way as C<text_get_color>. It
+returns the empty list if there's no answer. A bad N carps and returns
+the empty list without asking.
+
+=item * palette_color_request( N )
+
+The sequence that asks the terminal for color N in its palette (OSC 4).
+Use this if you read the terminal yourself; otherwise use
+C<palette_get_color>. A bad N carps and returns the empty string.
+
 =item * text_contrasting_color
 
 Make the text black or white, whichever contrasts more with the
@@ -762,14 +782,18 @@ values. A bad color carps and returns the empty list.
 =cut
 
 sub _256 ( $i, $n ) {
-	unless( defined $n and $n =~ /\A[0-9]+\z/ and $n <= 255 ) {
-		carp "Bad 256 color <" . ( $n // 'undef' ) . ">. Should be a whole number from 0 to 255";
-		return '';
-		}
+	return '' unless _check_256( $n );
 	_seq( 'm', $i, 5, $n );
 	}
 
 sub _bg () { 48 }  # a magic number that applies the SGR to the background
+
+# Carps and returns false unless it gets a whole number from 0 to 255.
+sub _check_256 ( $n ) {
+	return 1 if defined $n and $n =~ /\A[0-9]+\z/ and $n <= 255;
+	carp "Bad 256 color <" . ( $n // 'undef' ) . ">. Should be a whole number from 0 to 255";
+	return 0;
+	}
 
 # Carps and returns false unless it gets a reference to three whole
 # numbers from 0 to 255.
@@ -1168,7 +1192,7 @@ BEGIN {
 		# EXPORT_TAG  NAMES
 		[ qw( text    text_color_request text_get_color text_contrasting_color text_is_dark text_is_light ) ],
 		[ qw( bg      bg_color_request   bg_get_color   bg_contrasting_color   bg_is_dark   bg_is_light is_dark_background ) ],
-		[ qw( color   luminance contrast_ratio readable_color ) ],
+		[ qw( color   luminance contrast_ratio readable_color palette_color_request palette_get_color ) ],
 		);
 
 	foreach my $group ( @groups ) {
@@ -1189,6 +1213,21 @@ sub _color_request ( $n ) { OSC() . $n . ';?' . ST() }
 
 sub text_get_color ( $timeout = 0.5 ) { _get_terminal_color( _osc_text(), $timeout ) }
 sub bg_get_color   ( $timeout = 0.5 ) { _get_terminal_color( _osc_bg(),   $timeout ) }
+
+# The terminal answers this one with OSC 4 ; N ; rgb:RRRR/GGGG/BBBB ST,
+# so "4;N" takes the place of the OSC number. The terminal's N has no
+# leading zeros, so take them off to match it.
+sub _osc_palette ( $n ) { '4;' . ( 0 + $n ) }
+
+sub palette_color_request ( $n ) {
+	return '' unless _check_256( $n );
+	_color_request( _osc_palette( $n ) );
+	}
+
+sub palette_get_color ( $n, $timeout = 0.5 ) {
+	return unless _check_256( $n );
+	_get_terminal_color( _osc_palette( $n ), $timeout );
+	}
 
 # The last answer for each OSC number. An empty array means that Antsy
 # asked but the terminal didn't answer.

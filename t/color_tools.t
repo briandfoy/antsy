@@ -19,6 +19,8 @@ my %tags = (
 	luminance              => 'color',
 	contrast_ratio         => 'color',
 	readable_color         => 'color',
+	palette_color_request  => 'color',
+	palette_get_color      => 'color',
 	);
 
 my @black  = (   0,   0,   0 );
@@ -140,6 +142,38 @@ subtest 'the text color' => sub {
 	is( Antsy::text_is_dark(),  1, 'black is dark' );
 	is( Antsy::text_is_light(), 0, 'black is not light' );
 	is_deeply( \@asked, [ ( "\e]10;?\a" ) x 2 ], 'only the text_get_color calls asked' );
+	};
+
+subtest 'the palette colors' => sub {
+	is( Antsy::palette_color_request( 0 ),   "\e]4;0;?\a",   'palette_color_request is OSC 4' );
+	is( Antsy::palette_color_request( 255 ), "\e]4;255;?\a", 'the last color is 255' );
+
+	@asked = ();
+	@replies = (
+		"\e]4;3;rgb:c7c7/c4c4/0000\a",
+		"\e]4;3;rgb:ff/ff/00\e\\",
+		"\e]4;33;rgb:0000/0000/ffff\a",
+		);
+	is_deeply( [ Antsy::palette_get_color( 3 ) ], [ 199, 196, 0 ], 'palette_get_color returns the color' );
+	is_deeply( [ Antsy::palette_get_color( 3 ) ], \@yellow, 'palette_get_color asks again' );
+	is_deeply( [ Antsy::palette_get_color( 3 ) ], [], 'the answer for another color returns the empty list' );
+	is_deeply( [ Antsy::palette_get_color( 3 ) ], [], 'no answer returns the empty list' );
+	is_deeply( \@asked, [ ( "\e]4;3;?\a" ) x 4 ], 'every call asked' );
+
+	@replies = ( "\e]4;7;rgb:ffff/ffff/ffff\a" );
+	is_deeply( [ Antsy::palette_get_color( '007' ) ], \@white, 'leading zeros do not matter' );
+
+	@asked = ();
+	foreach my $bad ( undef, '', -1, 256, 1.5, 'yellow', "3\n" ) {
+		my $label = defined $bad ? "<$bad>" : 'undef';
+		$label =~ s/\n/\\n/;
+		my @warnings;
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		is( Antsy::palette_color_request( $bad ), '', "palette_color_request returns the empty string for $label" );
+		is_deeply( [ Antsy::palette_get_color( $bad ) ], [], "palette_get_color returns the empty list for $label" );
+		is( scalar @warnings, 2, "each warns once for $label" ) or diag( @warnings );
+		}
+	is_deeply( \@asked, [], 'it does not ask about a bad color' );
 	};
 
 subtest 'the iTerm2 colors' => sub {
@@ -300,6 +334,9 @@ private function that talks to it. That shows that each color is asked
 for once and remembered, that C<text_get_color> and C<bg_get_color>
 refresh it, and what each function returns when there's no answer. It
 doesn't test reading from a real terminal.
+
+It checks the same way that C<palette_get_color> asks every time, and
+doesn't ask about a bad color number.
 
 It checks the same way that C<iterm_fg_color> and C<iterm_bg_color>
 recognize both terminators, give up when there's no answer, and don't

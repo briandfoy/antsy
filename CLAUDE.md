@@ -116,10 +116,3 @@ excluded from the distribution (see MANIFEST.SKIP).
 * Scroll regions: `scroll_region( TOP, BOTTOM )` (DECSTBM) and
   `scroll_region_reset`, maybe origin mode on and off.
 * Runtime deprecation warnings for the old cursor names.
-* Maybe a fallback for `text_get_color` and `bg_get_color` that reads
-  `COLORFGBG` (palette numbers such as `15;0`, set by rxvt and Konsole)
-  when the terminal doesn't answer.
-* Query palette colors with `OSC 4 ; N ; ?` (xterm-style terminals
-  answer with the RGB). The named ANSI colors (`text_yellow` and
-  friends) have no fixed RGB, because the terminal's theme remaps them,
-  so this is the only way to check one with `contrast_ratio`.
