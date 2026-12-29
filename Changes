@@ -16,6 +16,7 @@
 	* add mark_prompt, mark_command_start, mark_command_executed, and mark_command_finished to mark shell prompts and commands, in iTerm2 and other terminals
 	* add curly_underline
 	* iterm_start_link and iterm_linked_text no longer make a link from a URL or ID that would break the sequence
+	* cursor_position and cursor_row_column now treat a bad row or column as 1 instead of emitting it
 
 0.908 2026-10-18T18:48:39Z
 	* BREAKING: reset and reverse are no longer exported because they replaced Perl's builtins. Use reset_all or normal, and inverse or reverse_video.

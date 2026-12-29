@@ -228,7 +228,8 @@ Move the cursor up N lines, to the start of the line
 
 =item * cursor_position( [ N, M ] )
 
-Move the cursor to row N and column M. Both default to 1.
+Move the cursor to row N and column M. Both default to 1, and anything
+that isn't a whole number greater than 0 counts as 1.
 
 =item * cursor_tab_back( [ N ] )
 
@@ -828,7 +829,9 @@ sub _text () { 38 }  # a magic number that applies the SGR to the text
 sub bg_256   ( $n         ) { _256( _bg(), $n ) }
 sub bg_rgb   ( $r, $g, $b ) { _rgb( _bg(), $r, $g, $b ) }
 
-sub cursor_row_column ( $n = 1, $m = 1 ) { _seq( 'H', $n, $m ) }
+sub cursor_row_column ( $n = 1, $m = 1 ) {
+	_seq( 'H', map { /\A[0-9]+\z/ && $_ > 0 ? $_ : 1 } $n, $m );
+	}
 sub cursor_position   ( $n = 1, $m = 1 ) { cursor_row_column( $n, $m ) }
 sub cursor_home       ()                 { cursor_row_column() }
 sub cursor_line_start ()                 { _seq( 'G', 1 ) }

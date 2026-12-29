@@ -52,6 +52,8 @@ foreach my $name ( qw( cursor_row_column cursor_position ) ) {
 		is( $code->(),       "\e[1;1H",  "$name() defaults to 1, 1" );
 		is( $code->(5),      "\e[5;1H",  "$name(5) defaults the column to 1" );
 		is( $code->(5, 10),  "\e[5;10H", "$name(5, 10)" );
+		is( $code->($_, 10), "\e[1;10H", "$name('$_', 10) goes to row 1" ) for 0, -2, 'x', 1.5;
+		is( $code->(5, $_),  "\e[5;1H",  "$name(5, '$_') goes to column 1" ) for 0, -2, 'x', 1.5;
 		};
 	}
 
@@ -150,7 +152,8 @@ returns the right sequence for several counts, and that a count of 0
 sequence, because terminals treat that as 1.
 
 Also checks the absolute moves C<cursor_row_column> and
-C<cursor_position>, the fixed moves C<cursor_home> and
+C<cursor_position>, including that a bad row or column counts as 1, the
+fixed moves C<cursor_home> and
 C<cursor_line_start>, hiding and showing the cursor under both of
 their names (such as C<hide_cursor> and C<cursor_hide>), and every
 name for saving and restoring the cursor, both the DEC versions (such
