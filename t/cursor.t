@@ -96,9 +96,45 @@ foreach my $name ( sort keys %fixed ) {
 		my $code = $class->can( $name );
 		ok( defined $code, "$name is defined" ) or return;
 		ok( $exportable{$name}, "$name is in \@EXPORT_OK" );
+		no warnings qw(deprecated);
 		is( $code->(), $fixed{$name}, "$name returns the right sequence" );
 		};
 	}
+
+subtest 'deprecated names' => sub {
+	my %new_name = (
+		hide_cursor    => 'cursor_hide',
+		show_cursor    => 'cursor_show',
+		save_cursor    => 'cursor_save',
+		restore_cursor => 'cursor_restore',
+		);
+
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+	foreach my $old ( sort keys %new_name ) {
+		my $new      = $new_name{$old};
+		my $old_code = $class->can( $old );
+		my $new_code = $class->can( $new );
+		use warnings;
+
+		@warnings = ();
+		is( $old_code->(), $fixed{$new}, "$old still works" ); my $line = __LINE__;
+		is( scalar @warnings, 1, "$old warns once" ) or diag( @warnings );
+		is( $warnings[0], "$old is deprecated. Use $new instead at $0 line $line.\n",
+			"$old names $new and the caller's line" );
+
+		@warnings = ();
+		{
+		no warnings qw(deprecated);
+		$old_code->();
+		}
+		is( scalar @warnings, 0, "$old doesn't warn if those warnings are off" ) or diag( @warnings );
+
+		$new_code->();
+		is( scalar @warnings, 0, "$new doesn't warn" ) or diag( @warnings );
+		}
+	};
 
 subtest cursor_shape => sub {
 	my $code = $class->can( 'cursor_shape' );
@@ -158,6 +194,9 @@ C<cursor_line_start>, hiding and showing the cursor under both of
 their names (such as C<hide_cursor> and C<cursor_hide>), and every
 name for saving and restoring the cursor, both the DEC versions (such
 as C<cursor_save_state>) and the SCO versions (such as C<cursor_save>).
+
+It checks that each deprecated name, such as C<hide_cursor>, still works
+but warns, and that turning off the C<deprecated> warnings silences it.
 
 It checks C<cursor_shape> for each shape, its default, and bad values,
 and each named shape such as C<cursor_bar>.

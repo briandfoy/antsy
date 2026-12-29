@@ -50,8 +50,8 @@ excluded from the distribution (see MANIFEST.SKIP).
   `blink`, `inverse`, `conceal`. Turning one off is `no_NAME`, plus
   `normal_intensity` (SGR 22) and `reveal` (SGR 28).
 * Cursor functions start with `cursor_`. The older `hide_cursor`,
-  `show_cursor`, `save_cursor`, and `restore_cursor` are deprecated in
-  the docs only; they still work.
+  `show_cursor`, `save_cursor`, and `restore_cursor` are deprecated;
+  they still work, but warn in the `deprecated` category.
 * The cursor shape has `cursor_shape(N)` (standard DECSCUSR, 0-6) and
   named shortcuts such as `cursor_bar`. iTerm2's own
   `iterm_set_cursor_shape(N)` numbers the shapes differently (0-2), so
@@ -115,4 +115,3 @@ excluded from the distribution (see MANIFEST.SKIP).
 
 * Scroll regions: `scroll_region( TOP, BOTTOM )` (DECSTBM) and
   `scroll_region_reset`, maybe origin mode on and off.
-* Runtime deprecation warnings for the old cursor names.

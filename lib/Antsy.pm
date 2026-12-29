@@ -350,7 +350,8 @@ intensity), and terminfo and many other tools call it "dim".
 
 =item * hide_cursor
 
-Deprecated. Use C<cursor_hide> instead.
+Deprecated. Use C<cursor_hide> instead. This warns in the C<deprecated>
+category.
 
 =item * inverse
 
@@ -442,7 +443,8 @@ Scroll up N lines. See C<cursor_up> for how N works.
 
 =item * show_cursor
 
-Deprecated. Use C<cursor_show> instead.
+Deprecated. Use C<cursor_show> instead. This warns in the C<deprecated>
+category.
 
 =item * strikethrough
 
@@ -590,12 +592,12 @@ Prefer C<cursor_restore_state>.
 =item * save_cursor
 
 Deprecated. Use C<cursor_save> (the same SCO sequence) or, better,
-C<cursor_save_state>.
+C<cursor_save_state>. This warns in the C<deprecated> category.
 
 =item * restore_cursor
 
 Deprecated. Use C<cursor_restore> (the same SCO sequence) or, better,
-C<cursor_restore_state>.
+C<cursor_restore_state>. This warns in the C<deprecated> category.
 
 =back
 
@@ -1049,8 +1051,6 @@ BEGIN {
 		[ qw( text    no_strikethrough m 29 ) ],
 		[ qw( text    text_default   m   39 ) ],
 		[ qw( bg      bg_default     m   49 ) ],
-		[ qw( cursor  hide_cursor    l  ?25 ) ],
-		[ qw( cursor  show_cursor    h  ?25 ) ],
 		[ qw( cursor  cursor_hide    l  ?25 ) ],
 		[ qw( cursor  cursor_show    h  ?25 ) ],
 		);
@@ -1076,8 +1076,8 @@ BEGIN {
 		# SEQUENCE                     NAMES
 		[ "\x1b7",       qw( cursor_save_state    cursor_save_dec    cursor_save_all    decsc ) ], # DECSC
 		[ "\x1b8",       qw( cursor_restore_state cursor_restore_dec cursor_restore_all decrc ) ], # DECRC
-		[ _seq( 's' ),   qw( cursor_save    cursor_save_position    save_cursor    ) ],         # SCOSC
-		[ _seq( 'u' ),   qw( cursor_restore cursor_restore_position restore_cursor ) ],         # SCORC
+		[ _seq( 's' ),   qw( cursor_save    cursor_save_position    ) ],                        # SCOSC
+		[ _seq( 'u' ),   qw( cursor_restore cursor_restore_position ) ],                        # SCORC
 		);
 
 	foreach my $group ( @groups ) {
@@ -1087,6 +1087,29 @@ BEGIN {
 			*{$name} = sub () { $value };
 			_export( $name, 'cursor' );
 			}
+		}
+	}
+
+# The old names still work, but they warn. A program can turn that off
+# with `no warnings qw(deprecated)`.
+BEGIN {
+	my @groups = (
+		# OLD NAME            NEW NAME
+		[ qw( hide_cursor     cursor_hide    ) ],
+		[ qw( show_cursor     cursor_show    ) ],
+		[ qw( save_cursor     cursor_save    ) ],
+		[ qw( restore_cursor  cursor_restore ) ],
+		);
+
+	foreach my $group ( @groups ) {
+		no strict 'refs';
+		my( $old, $new ) = @$group;
+		my $value = __PACKAGE__->can( $new )->();
+		*{$old} = sub () {
+			warnings::warnif( 'deprecated', "$old is deprecated. Use $new instead" );
+			$value;
+			};
+		_export( $old, 'cursor' );
 		}
 	}
 

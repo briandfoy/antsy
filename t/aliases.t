@@ -58,6 +58,7 @@ sub call {
 	my( $member ) = @_;
 	my( $name, @args ) = ref $member ? @$member : $member;
 	my $code = $class->can( $name ) or return;
+	no warnings qw(deprecated);
 	$code->( @args );
 	}
 
